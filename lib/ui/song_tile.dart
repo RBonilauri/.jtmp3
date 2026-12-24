@@ -1,0 +1,89 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/song.dart';
+
+String formatDuration(Duration d) {
+  final seconds = (d.inSeconds % 60).toString().padLeft(2, '0');
+  if (d.inHours == 0) return '${d.inMinutes}:$seconds';
+  final minutes = (d.inMinutes % 60).toString().padLeft(2, '0');
+  return '${d.inHours}:$minutes:$seconds';
+}
+
+class SongTile extends StatelessWidget {
+  const SongTile({
+    super.key,
+    required this.song,
+    required this.current,
+    required this.onTap,
+  });
+
+  final Song song;
+  final bool current;
+  final VoidCallback onTap;
+
+  /// Hauteur fixe d'une ligne : la barre A-Z en déduit où défiler.
+  static double extentOf(BuildContext context) =>
+      20 + MediaQuery.textScalerOf(context).scale(44);
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      selected: current,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 20, right: 36),
+          child: Row(
+            children: [
+              if (current) ...[
+                Icon(Icons.graphic_eq, size: 20, color: scheme.primary),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        height: 1.3,
+                        fontWeight: current ? FontWeight.w700 : FontWeight.w500,
+                        color: current ? scheme.primary : scheme.onSurface,
+                      ),
+                    ),
+                    if (song.artist.isNotEmpty)
+                      Text(
+                        song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.3,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              if (song.duration > Duration.zero)
+                Text(
+                  formatDuration(song.duration),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
