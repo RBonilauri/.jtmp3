@@ -5,9 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jtmp3/core/song.dart';
 import 'package:jtmp3/core/sound_track.dart';
 import 'package:jtmp3/data/sound_analysis.dart';
-import 'package:jtmp3/data/visualizer_setting.dart';
-import 'package:jtmp3/ui/cover_colors.dart';
-import 'package:jtmp3/ui/visualizer_painter.dart';
+import 'package:jtmp3/ui/flower.dart';
 
 import 'support_sound.dart';
 
@@ -45,23 +43,26 @@ void main() {
     expect(track.end, 100 + 41 * 200);
   });
 
-  test('les quatre visualizers se dessinent à tout moment', () {
+  test('Fleur se dessine à tout moment, même après un saut', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final shaders = await FlowerShaders.load();
+    expect(shaders, isNotNull);
     final full = SoundTrack(0)..add(0, loudFrames(500));
     final late = SoundTrack(300)..add(300, loudFrames(10));
     final silent = SoundTrack(0)..add(0, Uint8List(SoundTrack.frameSize * 100));
-    for (final style in VisualizerStyle.values) {
-      for (final track in [full, late, silent]) {
-        for (final t in [0.0, 0.013, 3.1, 6.05, 9.99, 60.0]) {
+    for (final track in [full, late, silent]) {
+      final flower = Flower(shaders!);
+      expect(flower.ready, isFalse);
+      for (final t in [0.0, 0.013, 3.1, 3.12, 6.05, 1.0, 9.99, 60.0]) {
+        flower.advance(track, t);
+        expect(flower.ready, isTrue);
+        for (final size in const [Size(300, 300), Size(360, 800)]) {
           final recorder = PictureRecorder();
-          VisualizerPainter(
-            style: style,
-            track: track,
-            time: () => t,
-            colors: defaultColors,
-          ).paint(Canvas(recorder), const Size(300, 300));
+          flower.paint(Canvas(recorder), size);
           recorder.endRecording().dispose();
         }
       }
+      flower.dispose();
     }
   });
 
@@ -93,34 +94,5 @@ void main() {
     expect(source.started, hasLength(4));
     sound.follow(a, Duration.zero);
     expect(sound.failed, isFalse);
-  });
-
-  test('couleurs de la pochette', () {
-    List<int> pixels(List<List<int>> colors) => [
-      for (final c in colors)
-        for (var i = 0; i < 100; i++) ...[...c, 255],
-    ];
-    expect(
-      pickColors(
-        pixels([
-          [128, 128, 128],
-        ]),
-      ),
-      defaultColors,
-    );
-    final red = pickColors(
-      pixels([
-        [220, 20, 20],
-      ]),
-    );
-    expect(red, hasLength(3));
-    expect(red.first.r, greaterThan(red.first.b));
-    final two = pickColors(
-      pixels([
-        [20, 40, 220],
-        [220, 20, 20],
-      ]),
-    );
-    expect({two[0].b > two[0].r, two[1].b > two[1].r}, {true, false});
   });
 }

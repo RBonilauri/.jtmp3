@@ -13,7 +13,7 @@ App Android (Flutter) qui lit les MP3 du dossier Music du téléphone : morceaux
 
 ## Visualizer
 
-`SoundReader.java` décode le MP3 à côté de la lecture (pas de micro, aucune autorisation) et `SoundAnalyzer.java` y cherche batterie, basse, accords et mélodie 50 fois par seconde. `lib/core/sound_track.dart` relit ces images et `lib/ui/visualizer_painter.dart` les dessine. `tool/SoundCheck.java` vérifie l'analyse sur un morceau fabriqué.
+`SoundReader.java` décode le MP3 à côté de la lecture (pas de micro, aucune autorisation) et `SoundAnalyzer.java` y cherche batterie, basse, accords et mélodie 50 fois par seconde. `lib/core/sound_track.dart` relit ces images et `lib/ui/flower.dart` en fait Fleur, un kaléidoscope dessiné par les deux programmes de `shaders/`. `tool/SoundCheck.java` vérifie l'analyse sur un morceau fabriqué.
 
 ## Livrer une version
 

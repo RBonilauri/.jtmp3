@@ -61,7 +61,7 @@ class PlayerScreen extends StatelessWidget {
                         ListenableBuilder(
                           listenable: services.visualizer,
                           builder: (context, _) {
-                            final on = services.visualizer.on;
+                            final on = services.visualizer.value;
                             return IconButton(
                               tooltip:
                                   on

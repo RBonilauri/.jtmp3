@@ -23,7 +23,7 @@ import 'package:jtmp3/data/update_controller.dart';
 import 'package:jtmp3/data/visualizer_setting.dart';
 import 'package:jtmp3/ui/app.dart';
 import 'package:jtmp3/ui/services.dart';
-import 'package:jtmp3/ui/visualizer_painter.dart';
+import 'package:jtmp3/ui/flower.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support_natif.dart';
@@ -935,30 +935,35 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(sound.started, hasLength(1));
     sound.send(0, loudFrames(500));
+    // Les programmes graphiques se chargent hors du temps simulé.
+    await tester.runAsync(FlowerShaders.load);
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('Partition'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 50));
     final painting = find.byWidgetPredicate(
-      (w) => w is CustomPaint && w.painter is VisualizerPainter,
+      (w) => w is CustomPaint && w.painter is FlowerPainter,
     );
     expect(painting, findsOneWidget);
-
-    // Glisser à gauche : le suivant ; à droite : retour, puis le dernier.
-    final cover = find.byKey(const Key('cover'));
-    await tester.fling(cover, const Offset(-200, 0), 900);
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('Scène'), findsOneWidget);
-    await tester.fling(cover, const Offset(200, 0), 900);
-    await tester.fling(cover, const Offset(200, 0), 900);
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('Spirale'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
-    expect(VisualizerSetting(prefs).on, isTrue);
-    expect(VisualizerSetting(prefs).style, VisualizerStyle.spiral);
+    expect(VisualizerSetting(prefs).value, isTrue);
+
+    // Plein écran, puis retour sans perdre l'analyse.
+    await tester.tap(find.byTooltip('Plein écran'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final full = find.byKey(const Key('full-screen'));
+    expect(full, findsOneWidget);
+    await tester.tap(full);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(full, findsNothing);
+    expect(sound.stops, 0);
 
     // En pause plus rien ne bouge ; toucher rend la pochette.
     await playback.toggle();
-    await tester.pumpAndSettle(const Duration(seconds: 1));
-    await tester.tap(cover);
+    await tester.pumpAndSettle();
+    await tester.tapAt(
+      tester.getTopLeft(find.byKey(const Key('cover'))) + const Offset(60, 60),
+    );
     await tester.pumpAndSettle();
     expect(painting, findsNothing);
     expect(sound.stops, 1);

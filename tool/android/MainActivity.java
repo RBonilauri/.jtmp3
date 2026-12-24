@@ -65,6 +65,13 @@ public class MainActivity extends AudioServiceActivity {
                         case "installApk":
                             installApk(result);
                             break;
+                        case "keepAwake":
+                            // Visualizer en plein écran : l'écran reste allumé.
+                            int flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+                            if (Boolean.TRUE.equals(call.arguments)) getWindow().addFlags(flag);
+                            else getWindow().clearFlags(flag);
+                            result.success(null);
+                            break;
                         case "closeTask":
                             // L'installeur a sa propre tâche : sans cela,
                             // l'ancienne fiche resterait dans les applis
