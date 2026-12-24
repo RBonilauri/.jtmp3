@@ -51,7 +51,7 @@ class Collapsible extends StatelessWidget {
             excluding: !shown,
             child: ClipRect(
               child: AnimatedAlign(
-                alignment: Alignment.bottomCenter,
+                alignment: AlignmentDirectional.bottomStart,
                 heightFactor: shown ? 1 : 0,
                 duration:
                     MediaQuery.disableAnimationsOf(context)
