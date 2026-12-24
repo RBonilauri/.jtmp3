@@ -761,6 +761,81 @@ void main() {
     expect(top(), open);
   });
 
+  testWidgets('message « modifié » : disparaît seul après 5 secondes', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.longPress(find.text('Aube'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Style'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rap'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Morceau modifié.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('Morceau modifié.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Morceau modifié.'), findsNothing);
+  });
+
+  Future<void> addFromPage(WidgetTester tester, String title) async {
+    await tester.tap(find.byTooltip('Ajouter des morceaux'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, title);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter 1 titre'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('ajouter depuis la page d’un artiste', (tester) async {
+    final phone = FakePhone(songs);
+    await pump(tester, source: phone);
+    await tester.tap(find.text('Artistes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nora Velin'));
+    await tester.pumpAndSettle();
+    await addFromPage(tester, 'cascade bleu');
+    expect(find.textContaining('31 titres'), findsOneWidget);
+    expect(
+      phone.seen.firstWhere((s) => s.title == 'Cascade bleu').artist,
+      'Nora Velin',
+    );
+  });
+
+  for (final keep in [false, true]) {
+    testWidgets('ajouter à un album, artiste ${keep ? 'gardé' : 'remplacé'}', (
+      tester,
+    ) async {
+      final phone = FakePhone(songs);
+      await pump(tester, source: phone);
+      await tester.tap(find.text('Albums'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Phares'));
+      await tester.pumpAndSettle();
+      // « Aube » est des Quais ; l'album est de Nora Velin.
+      await addFromPage(tester, 'aube sans fin');
+      expect(find.text('Ce morceau a un autre artiste'), findsOneWidget);
+      await tester.tap(
+        find.text(keep ? 'Garder leur artiste' : 'Mettre Nora Velin'),
+      );
+      await tester.pumpAndSettle();
+      final song = phone.seen.firstWhere((s) => s.title == 'Aube sans fin');
+      expect(song.album, 'Phares');
+      expect(song.artist, keep ? 'Les Quais' : 'Nora Velin');
+      expect(
+        find.textContaining(
+          '${keep ? 'Artistes divers' : 'Nora Velin'} · 31 titres',
+        ),
+        findsOneWidget,
+      );
+    });
+  }
+
   test('Release sans APK ou sans numéro refusée', () {
     expect(parseLatestRelease(releaseJson(7)).build, 7);
     expect(

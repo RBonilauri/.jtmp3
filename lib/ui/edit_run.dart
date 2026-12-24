@@ -86,7 +86,9 @@ Future<bool> runEdit(
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        duration: const Duration(seconds: 8),
+        duration: const Duration(seconds: 5),
+        // Sans cela, un message avec un bouton reste affiché.
+        persist: false,
         content: Text(
           undoable
               ? (n > 1 ? '$n morceaux modifiés.' : 'Morceau modifié.')

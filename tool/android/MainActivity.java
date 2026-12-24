@@ -223,8 +223,9 @@ public class MainActivity extends AudioServiceActivity {
         String[] columns = {"_id", "title", "artist", "duration", "date_added",
                 "album", "album_id", "track", "date_modified", "year", "_display_name"};
         if (Build.VERSION.SDK_INT >= 30) {
-            columns = Arrays.copyOf(columns, columns.length + 1);
-            columns[columns.length - 1] = "genre";
+            columns = Arrays.copyOf(columns, columns.length + 2);
+            columns[columns.length - 2] = "genre";
+            columns[columns.length - 1] = "album_artist";
         }
         Uri table = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
         List<Map<String, Object>> songs = new ArrayList<>();
@@ -244,7 +245,10 @@ public class MainActivity extends AudioServiceActivity {
                 song.put("modified", c.getLong(8));
                 song.put("year", c.getInt(9));
                 song.put("fileName", c.getString(10));
-                song.put("genre", c.getColumnCount() > 11 ? c.getString(11) : null);
+                if (c.getColumnCount() > 12) {
+                    song.put("genre", c.getString(11));
+                    song.put("albumArtist", c.getString(12));
+                }
                 songs.add(song);
             }
         }

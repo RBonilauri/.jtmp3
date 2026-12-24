@@ -2,10 +2,13 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/group_add.dart';
 import '../core/play_order.dart';
 import '../core/song.dart';
 import '../core/song_group.dart';
+import '../data/library_controller.dart';
 import 'cover.dart';
+import 'edit_run.dart';
 import 'group_tile.dart';
 import 'message.dart';
 import 'player_bar.dart';
@@ -32,6 +35,73 @@ class GroupScreen extends StatelessWidget {
 
   final SongGroup group;
 
+  SongGroup? _current(LibraryController library) {
+    final groups = library.allOf(group.kind);
+    final same = groups.where((g) => g.id == group.id).firstOrNull;
+    if (same != null || group.kind != GroupKind.album) return same;
+    // Android renumérote un album modifié : le retrouver par ses morceaux.
+    final ids = {for (final s in group.songs) s.id};
+    int shared(SongGroup g) => g.songs.where((s) => ids.contains(s.id)).length;
+    final best = groups.fold<SongGroup?>(
+      null,
+      (a, b) => a == null || shared(b) > shared(a) ? b : a,
+    );
+    return best == null || shared(best) == 0 ? null : best;
+  }
+
+  Future<void> _add(BuildContext context, SongGroup now) async {
+    final editor = Services.of(context).editor;
+    final songs = await Navigator.of(context).push(
+      MaterialPageRoute<List<Song>>(
+        builder: (_) => SongPicker(already: {for (final s in now.songs) s.id}),
+      ),
+    );
+    if (songs == null || songs.isEmpty || !context.mounted) return;
+    var keep = false;
+    final others = otherArtists(now, songs).length;
+    if (others > 0) {
+      final answer = await showDialog<bool>(
+        context: context,
+        builder:
+            (dialog) => AlertDialog(
+              title: Text(
+                others > 1
+                    ? '$others morceaux ont un autre artiste'
+                    : 'Ce morceau a un autre artiste',
+              ),
+              content: Text(
+                'Mettre « ${now.subtitle} » à la place, ou garder leur artiste '
+                "et faire de « ${now.title} » un album d'artistes divers ?",
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialog).pop(true),
+                  child: const Text('Garder leur artiste'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(dialog).pop(false),
+                  child: Text('Mettre ${now.subtitle}'),
+                ),
+              ],
+            ),
+      );
+      if (answer == null || !context.mounted) return;
+      keep = answer;
+    }
+    final edits = {
+      for (final e in editsToAdd(now, songs, keepArtists: keep).entries)
+        e.key.id: (e.key, e.value),
+    };
+    await runEdit(
+      context,
+      () => editor.apply(
+        [for (final (song, _) in edits.values) song],
+        (song) => edits[song.id]!.$2,
+        label: 'Ajout à « ${now.title} »',
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final library = Services.of(context).library;
@@ -39,14 +109,18 @@ class GroupScreen extends StatelessWidget {
       listenable: library,
       builder: (context, _) {
         // Relu à chaque fois : une modification peut déplacer des morceaux.
-        final now =
-            library
-                .allOf(group.kind)
-                .where((g) => g.id == group.id)
-                .firstOrNull;
+        final now = _current(library);
         return _SongPage(
           title: now?.title ?? group.title,
           subtitle: now?.subtitle ?? '',
+          actions: [
+            if (now != null && !now.unknown)
+              IconButton(
+                tooltip: 'Ajouter des morceaux',
+                onPressed: () => _add(context, now),
+                icon: const Icon(Icons.add),
+              ),
+          ],
           songs: now?.songs ?? const [],
           empty: Message(
             title: 'Plus aucun morceau ici',

@@ -14,6 +14,7 @@ class Song {
     this.genre = '',
     this.year = 0,
     this.fileName = '',
+    this.albumArtist = '',
   });
 
   final String id;
@@ -44,6 +45,9 @@ class Song {
   final int year;
   final String fileName;
 
+  /// « Artistes divers » pour un album à plusieurs artistes.
+  final String albumArtist;
+
   factory Song.fromMap(Map<Object?, Object?> map) {
     final artist = (map['artist'] as String? ?? '').trim();
     final genre = (map['genre'] as String? ?? '').trim();
@@ -58,6 +62,7 @@ class Song {
       genre: genre == '<unknown>' ? '' : genre,
       year: (map['year'] as num?)?.toInt() ?? 0,
       fileName: map['fileName'] as String? ?? '',
+      albumArtist: (map['albumArtist'] as String? ?? '').trim(),
       id: '${map['id']}',
       title: (map['title'] as String? ?? '').trim(),
       artist: artist == '<unknown>' ? '' : artist,

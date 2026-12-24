@@ -76,6 +76,7 @@ class FakePhone implements TagFiles, MusicSource {
       album: album,
       albumId: album.isEmpty ? '' : '$album/${tag.text('TPE2')}',
       genre: tag.text('TCON') ?? '',
+      albumArtist: tag.text('TPE2') ?? '',
       year: int.tryParse(tag.text('TYER') ?? '') ?? 0,
       uri: s.uri,
       addedAt: s.addedAt,
