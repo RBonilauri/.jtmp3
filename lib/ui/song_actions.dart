@@ -4,89 +4,21 @@ import '../core/song.dart';
 import 'group_tile.dart';
 import 'services.dart';
 
-void _say(ScaffoldMessengerState messenger, String text) =>
+void say(ScaffoldMessengerState messenger, String text) =>
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
 
-/// Menu d'un morceau (appui long). [onRemove] s'ajoute dans une playlist.
-Future<void> showSongActions(
-  BuildContext context,
-  Song song, {
-  VoidCallback? onRemove,
-}) {
-  final services = Services.of(context);
-  final messenger = ScaffoldMessenger.of(context);
-  final favorite = services.playlists.isFavorite(song);
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (sheet) {
-      Widget action(IconData icon, String label, VoidCallback run) => ListTile(
-        leading: Icon(icon),
-        title: Text(label),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-        onTap: () {
-          Navigator.of(sheet).pop();
-          run();
-        },
-      );
-      return SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text(
-                  song.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              action(Icons.playlist_play, 'Lire ensuite', () {
-                services.playback.playNext(song);
-                _say(messenger, 'Sera lu juste après.');
-              }),
-              action(
-                Icons.playlist_add,
-                'Ajouter à une playlist',
-                () => showAddToPlaylist(context, [song]),
-              ),
-              action(
-                favorite ? Icons.favorite : Icons.favorite_border,
-                favorite ? 'Retirer des favoris' : 'Ajouter aux favoris',
-                () => services.playlists.toggleFavorite(song),
-              ),
-              if (onRemove != null)
-                action(
-                  Icons.remove_circle_outline,
-                  'Retirer de la playlist',
-                  onRemove,
-                ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-}
-
-Future<void> showAddToPlaylist(BuildContext context, List<Song> songs) async {
-  if (!context.mounted) return;
+/// Vrai si une playlist a été choisie.
+Future<bool> showAddToPlaylist(BuildContext context, List<Song> songs) async {
+  if (!context.mounted) return false;
+  var added = false;
   final playlists = Services.of(context).playlists;
   final messenger = ScaffoldMessenger.of(context);
   void addTo(String id, String name) {
+    added = true;
     final n = playlists.add(id, songs);
-    _say(messenger, n == 0 ? 'Déjà dans « $name ».' : 'Ajouté à « $name ».');
+    say(messenger, n == 0 ? 'Déjà dans « $name ».' : 'Ajouté à « $name ».');
   }
 
   await showModalBottomSheet<void>(
@@ -136,6 +68,7 @@ Future<void> showAddToPlaylist(BuildContext context, List<Song> songs) async {
           ),
         ),
   );
+  return added;
 }
 
 /// Nom saisi, ou `null` si annulé.

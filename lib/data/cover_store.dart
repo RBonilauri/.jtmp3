@@ -1,21 +1,62 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/song.dart';
 
 /// Pochettes contenues dans les MP3.
-abstract interface class CoverStore {
+///
+/// Une image choisie dans l'app passe devant celle du fichier. Elle reste dans
+/// l'app : le MP3 n'est pas modifié.
+abstract class CoverStore extends ChangeNotifier {
+  /// Associe l'image [path] à ces morceaux, ou l'enlève si `null`.
+  void choose(Iterable<Song> songs, String? path);
+  bool hasChosen(Song song);
+
   /// Fichier image de la pochette, `null` si le MP3 n'en a pas.
   Future<String?> path(Song song, {required bool large});
 }
 
-class AndroidCoverStore implements CoverStore {
+class AndroidCoverStore extends CoverStore {
+  AndroidCoverStore(this._prefs) {
+    final saved = _prefs.getString(_key);
+    if (saved != null) {
+      _chosen.addAll(Map<String, String>.from(jsonDecode(saved) as Map));
+    }
+  }
+
+  static const _key = 'covers';
+  final SharedPreferences _prefs;
+  final _chosen = <String, String>{};
+
   static const _channel = MethodChannel('fr.pickles.jtmp3/library');
   final _paths = <String, Future<String?>>{};
 
   @override
-  Future<String?> path(Song song, {required bool large}) =>
-      _paths['${song.id}/${song.modified}/$large'] ??= _load(song, large);
+  bool hasChosen(Song song) => _chosen.containsKey(song.fileName);
+
+  @override
+  void choose(Iterable<Song> songs, String? path) {
+    for (final s in songs) {
+      if (path == null) {
+        _chosen.remove(s.fileName);
+      } else {
+        _chosen[s.fileName] = path;
+      }
+    }
+    _prefs.setString(_key, jsonEncode(_chosen)).ignore();
+    notifyListeners();
+  }
+
+  @override
+  Future<String?> path(Song song, {required bool large}) async =>
+      _chosen[song.fileName] ??
+      await (_paths['${song.id}/${song.modified}/$large'] ??= _load(
+        song,
+        large,
+      ));
 
   Future<String?> _load(Song song, bool large) async {
     try {

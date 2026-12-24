@@ -11,6 +11,7 @@ import 'group_tile.dart';
 import 'indexed_list.dart';
 import 'message.dart';
 import 'player_bar.dart';
+import 'selection.dart';
 import 'services.dart';
 import 'settings_sheet.dart';
 import 'song_actions.dart';
@@ -25,9 +26,16 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const _tabs = ['Morceaux', 'Artistes', 'Albums', 'Playlists'];
+  static const _tabs = [
+    'Morceaux',
+    'Artistes',
+    'Albums',
+    'Styles',
+    'Playlists',
+  ];
 
   final _search = TextEditingController();
+  final _selection = Selection();
   late final Services _services = Services.of(context);
   late final AppLifecycleListener _lifecycle;
 
@@ -37,6 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _refresh();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _repair());
     // Au retour dans l'app : nouveaux MP3, ou accès donné dans les réglages.
     _lifecycle = AppLifecycleListener(onResume: _refresh);
     _services.playback.error.addListener(_showError);
@@ -47,7 +56,17 @@ class _HomeScreenState extends State<HomeScreen> {
     _services.playback.error.removeListener(_showError);
     _lifecycle.dispose();
     _search.dispose();
+    _selection.dispose();
     super.dispose();
+  }
+
+  Future<void> _repair() async {
+    final n = await _services.editor.repair();
+    if (n == 0 || !mounted) return;
+    say(
+      ScaffoldMessenger.of(context),
+      "Une modification avait été coupée : elle est terminée.",
+    );
   }
 
   void _refresh() {
@@ -64,7 +83,19 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _selection,
+    builder:
+        (context, _) => PopScope(
+          canPop: !_selection.active,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) _selection.clear();
+          },
+          child: _page(context),
+        ),
+  );
+
+  Widget _page(BuildContext context) => Scaffold(
     body: SafeArea(
       bottom: false,
       child: LayoutBuilder(
@@ -80,18 +111,24 @@ class _HomeScreenState extends State<HomeScreen> {
                 builder:
                     (context, _) => Column(
                       children: [
-                        _TopBar(
-                          count:
-                              _library.status == LibraryStatus.ready
-                                  ? _library.visible.length
-                                  : null,
-                          onSettings:
-                              () => showSettings(
-                                context,
-                                theme: _services.theme,
-                                update: _services.update,
-                              ),
-                        ),
+                        if (_selection.active)
+                          SelectionBar(
+                            selection: _selection,
+                            shown: _library.visible,
+                          )
+                        else
+                          _TopBar(
+                            count:
+                                _library.status == LibraryStatus.ready
+                                    ? _library.visible.length
+                                    : null,
+                            onSettings:
+                                () => showSettings(
+                                  context,
+                                  theme: _services.theme,
+                                  update: _services.update,
+                                ),
+                          ),
                         ConstrainedBox(
                           constraints: BoxConstraints(
                             maxHeight: max(box.maxHeight, needed) * 0.35,
@@ -109,7 +146,17 @@ class _HomeScreenState extends State<HomeScreen> {
         },
       ),
     ),
-    bottomNavigationBar: const PlayerBar(),
+    bottomNavigationBar:
+        _selection.active
+            ? ListenableBuilder(
+              listenable: _library,
+              builder:
+                  (context, _) => SelectionActions(
+                    selection: _selection,
+                    songs: _library.sorted,
+                  ),
+            )
+            : const PlayerBar(),
   );
 
   Widget _body(BuildContext context) => switch (_library.status) {
@@ -153,21 +200,32 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
             child: _SearchField(library: _library, search: _search),
           ),
-          TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.center,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 14),
-            labelStyle: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
+          // Reste en place pendant une sélection : la liste ne bouge pas.
+          IgnorePointer(
+            ignoring: _selection.active,
+            child: Opacity(
+              opacity: _selection.active ? 0.4 : 1,
+              child: TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.center,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+                labelStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+                labelColor: scheme.primary,
+                unselectedLabelColor: scheme.onSurfaceVariant,
+                dividerColor: scheme.outlineVariant,
+                tabs: [for (final t in _tabs) Tab(text: t)],
+              ),
             ),
-            labelColor: scheme.primary,
-            unselectedLabelColor: scheme.onSurfaceVariant,
-            dividerColor: scheme.outlineVariant,
-            tabs: [for (final t in _tabs) Tab(text: t)],
           ),
           Expanded(
             child: TabBarView(
+              physics:
+                  _selection.active
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
               children: [
                 _Page<Song>(
                   library: _library,
@@ -209,6 +267,20 @@ class _HomeScreenState extends State<HomeScreen> {
                         onTap: () => openGroup(context, g),
                       ),
                 ),
+                _Page<SongGroup>(
+                  library: _library,
+                  items: _library.genres,
+                  extent: GroupTile.extentOf(context),
+                  letterOf: (g) => g.letter,
+                  onClear: _clearSearch,
+                  itemBuilder:
+                      (context, g) => GroupTile(
+                        title: g.title,
+                        subtitle: songCount(g.songs.length),
+                        cover: g.songs.first,
+                        onTap: () => openGroup(context, g),
+                      ),
+                ),
                 _Playlists(query: _library.query),
               ],
             ),
@@ -226,8 +298,14 @@ class _HomeScreenState extends State<HomeScreen> {
           (context, _) => SongTile(
             song: song,
             current: playback.current?.id == song.id,
-            onLongPress: () => showSongActions(context, song),
+            checked: _selection.active ? _selection.contains(song) : null,
+            onLongPress:
+                () =>
+                    _selection.active
+                        ? _selection.toggle(song)
+                        : _selection.start(song),
             onTap: () {
+              if (_selection.active) return _selection.toggle(song);
               FocusScope.of(context).unfocus();
               // La suite est la liste entière, même après une recherche.
               final queue = _library.sorted;

@@ -64,13 +64,15 @@ void main() {
       song('1', track: 2),
       song('2', track: 1),
       song('3', title: 'A sans numéro', artist: 'Ali'),
-      song('4', albumId: '9'),
+      song('4', albumId: '9', artist: 'Zoé'),
+      song('6', albumId: '10', artist: 'Nora feat. Zoé'),
       song('5', album: ''),
     ]);
     expect(groups.map((g) => g.title), ['Bleu', 'Bleu', 'Album inconnu']);
-    expect(groups.first.songs.map((s) => s.id), ['2', '1', '3']);
-    expect(groups.first.subtitle, 'Artistes divers');
-    expect(groups[1].subtitle, 'Nora');
+    // Même artiste principal : réunis même si Android les sépare.
+    final various = groups.firstWhere((g) => g.subtitle == variousArtists);
+    expect(various.songs.map((s) => s.id), ['2', '1', '3', '6']);
+    expect(groups.any((g) => g.subtitle == 'Zoé'), isTrue);
   });
 
   test('précédent : la limite des 5 secondes est comprise', () {

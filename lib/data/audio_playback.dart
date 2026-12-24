@@ -75,6 +75,9 @@ class AudioPlayback extends Playback {
   /// Vrai pendant qu'on réorganise la file : l'index du lecteur est alors
   /// brièvement faux, l'affichage garde le dernier état connu.
   bool _arranging = false;
+
+  /// Vrai pendant l'écriture d'un fichier en cours de lecture.
+  bool _released = false;
   Future<void> _pending = Future.value();
   String? _shownId;
 
@@ -113,7 +116,7 @@ class AudioPlayback extends Playback {
   }
 
   void _refresh() {
-    if (_arranging) return;
+    if (_arranging || _released) return;
     final items = [for (final s in _player.sequence) s.tag as QueueItem];
     final i = _player.currentIndex;
     if (!listEquals(items, queue)) queue = items;
@@ -143,29 +146,67 @@ class AudioPlayback extends Playback {
     });
   }
 
-  void _broadcast() => _handler.playbackState.add(
-    PlaybackState(
-      controls: [
-        MediaControl.skipToPrevious,
-        playing ? MediaControl.pause : MediaControl.play,
-        MediaControl.skipToNext,
-      ],
-      systemActions: const {MediaAction.seek},
-      androidCompactActionIndices: const [0, 1, 2],
-      processingState: switch (_player.processingState) {
-        ProcessingState.idle => AudioProcessingState.idle,
-        ProcessingState.loading => AudioProcessingState.loading,
-        ProcessingState.buffering => AudioProcessingState.buffering,
-        ProcessingState.ready => AudioProcessingState.ready,
-        ProcessingState.completed => AudioProcessingState.completed,
-      },
-      playing: playing,
-      updatePosition: _player.position,
-      bufferedPosition: _player.bufferedPosition,
-      speed: _player.speed,
-      queueIndex: index,
-    ),
-  );
+  void _broadcast() {
+    if (_released) return;
+    _handler.playbackState.add(
+      PlaybackState(
+        controls: [
+          MediaControl.skipToPrevious,
+          playing ? MediaControl.pause : MediaControl.play,
+          MediaControl.skipToNext,
+        ],
+        systemActions: const {MediaAction.seek},
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: switch (_player.processingState) {
+          ProcessingState.idle => AudioProcessingState.idle,
+          ProcessingState.loading => AudioProcessingState.loading,
+          ProcessingState.buffering => AudioProcessingState.buffering,
+          ProcessingState.ready => AudioProcessingState.ready,
+          ProcessingState.completed => AudioProcessingState.completed,
+        },
+        playing: playing,
+        updatePosition: _player.position,
+        bufferedPosition: _player.bufferedPosition,
+        speed: _player.speed,
+        queueIndex: index,
+      ),
+    );
+  }
+
+  @override
+  void updateSongs(Map<String, Song> byId) {
+    for (final item in {..._original, ...queue}) {
+      item.song = byId[item.song.id] ?? item.song;
+    }
+    _source = null;
+    _shownId = null;
+    _refresh();
+  }
+
+  @override
+  Future<void> whileReleased(Set<String> ids, Future<void> Function() action) =>
+      _serial(() async {
+        final i = index;
+        // Le lecteur ouvre aussi le morceau suivant un peu en avance.
+        final open =
+            i != null &&
+            queue.skip(i).take(2).any((q) => ids.contains(q.song.id));
+        if (!open) return action();
+        final resume = playing;
+        _released = true;
+        try {
+          await _player.stop();
+          await action();
+        } finally {
+          _released = false;
+          if (resume) {
+            await play();
+          } else {
+            await _player.load();
+          }
+          _refresh();
+        }
+      });
 
   /// Une modification de la file à la fois.
   Future<void> _serial(Future<void> Function() action) =>

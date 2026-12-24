@@ -1,9 +1,15 @@
 import 'library_index.dart';
 import 'song.dart';
 
-/// Un artiste ou un album avec ses morceaux.
+/// Artiste affiché pour un album à plusieurs artistes.
+const variousArtists = 'Artistes divers';
+
+enum GroupKind { artist, album, genre }
+
+/// Un artiste, un album ou un style avec ses morceaux.
 class SongGroup {
   SongGroup({
+    required this.kind,
     required this.id,
     required this.title,
     required this.subtitle,
@@ -11,6 +17,7 @@ class SongGroup {
     required this.unknown,
   });
 
+  final GroupKind kind;
   final String id;
   final String title;
 
@@ -18,7 +25,7 @@ class SongGroup {
   final String subtitle;
   final List<Song> songs;
 
-  /// Morceaux sans artiste ou sans album : rangés à la fin.
+  /// Morceaux sans artiste, album ou style : rangés à la fin.
   final bool unknown;
 
   String get letter => unknown ? otherLetter : letterOf(title);
@@ -40,6 +47,7 @@ List<SongGroup> artistsOf(List<Song> songs) => [
       in _groupBy(songs, (s) => fold(s.artist)).entries)
     SongGroup(
       id: key,
+      kind: GroupKind.artist,
       title: key.isEmpty ? 'Artiste inconnu' : list.first.artist,
       subtitle: '',
       songs: sortSongs(list, SortMode.title),
@@ -47,22 +55,89 @@ List<SongGroup> artistsOf(List<Song> songs) => [
     ),
 ];
 
-List<SongGroup> albumsOf(List<Song> songs) => [
+List<SongGroup> genresOf(List<Song> songs) => [
   for (final MapEntry(:key, value: list)
-      in _groupBy(songs, (s) => s.album.isEmpty ? '' : s.albumId).entries)
+      in _groupBy(songs, (s) => fold(s.genre)).entries)
     SongGroup(
+      kind: GroupKind.genre,
       id: key,
-      title: key.isEmpty ? 'Album inconnu' : list.first.album,
-      subtitle: key.isEmpty ? '' : _albumArtist(list),
-      songs: _byTrack(list),
+      title: key.isEmpty ? 'Sans style' : list.first.genre,
+      subtitle: '',
+      songs: sortSongs(list, SortMode.title),
       unknown: key.isEmpty,
     ),
 ];
 
+/// Artiste sans ses invités : « Nora Velin feat. Ali » donne « Nora Velin ».
+String mainArtist(String artist) =>
+    artist
+        .split(
+          RegExp(r'\s*[,;&/]\s*|\s+(?:feat|ft)\b\.?', caseSensitive: false),
+        )
+        .first;
+
+List<SongGroup> albumsOf(List<Song> songs) {
+  final groups = <SongGroup>[];
+  for (final MapEntry(:key, value: list)
+      in _groupBy(songs, (s) => fold(s.album)).entries) {
+    if (key.isEmpty) {
+      groups.add(_album('', 'Album inconnu', '', list, unknown: true));
+      continue;
+    }
+    for (final album in _sameAlbum(list)) {
+      groups.add(
+        _album(
+          album.first.albumId,
+          album.first.album,
+          _albumArtist(album),
+          album,
+        ),
+      );
+    }
+  }
+  return groups;
+}
+
+SongGroup _album(
+  String id,
+  String title,
+  String artist,
+  List<Song> songs, {
+  bool unknown = false,
+}) => SongGroup(
+  kind: GroupKind.album,
+  id: id,
+  title: title,
+  subtitle: artist,
+  songs: _byTrack(songs),
+  unknown: unknown,
+);
+
+/// Sépare les albums qui portent le même nom. Deux morceaux vont ensemble si
+/// Android les met dans le même album, ou s'ils ont le même artiste.
+List<List<Song>> _sameAlbum(List<Song> songs) {
+  final groups = <({Set<String> keys, List<Song> songs})>[];
+  for (final song in songs) {
+    final keys = {
+      'album ${song.albumId}',
+      if (song.artist.isNotEmpty) 'artiste ${fold(mainArtist(song.artist))}',
+    };
+    final merged = (keys: keys, songs: [song]);
+    groups.removeWhere((g) {
+      if (g.keys.intersection(keys).isEmpty) return false;
+      merged.keys.addAll(g.keys);
+      merged.songs.insertAll(0, g.songs);
+      return true;
+    });
+    groups.add(merged);
+  }
+  return [for (final g in groups) g.songs];
+}
+
 String _albumArtist(List<Song> songs) =>
-    songs.map((s) => fold(s.artist)).toSet().length == 1
-        ? songs.first.artist
-        : 'Artistes divers';
+    songs.map((s) => fold(mainArtist(s.artist))).toSet().length == 1
+        ? mainArtist(songs.first.artist)
+        : variousArtists;
 
 /// Ordre des pistes ; celles sans numéro viennent après, par titre.
 List<Song> _byTrack(List<Song> songs) {

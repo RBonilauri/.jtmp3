@@ -29,6 +29,13 @@ abstract class Playback extends ChangeNotifier {
   Future<void> seek(Duration position);
   Future<void> setMode(PlayMode mode);
 
+  /// Montre les nouvelles infos des morceaux de la file.
+  void updateSongs(Map<String, Song> byId);
+
+  /// Libère les fichiers [ids] pendant [action], puis reprend la lecture au
+  /// même endroit si l'un d'eux était en cours.
+  Future<void> whileReleased(Set<String> ids, Future<void> Function() action);
+
   Future<void> jumpTo(QueueItem item);
   Future<void> playNext(Song song);
   Future<void> removeFromQueue(QueueItem item);

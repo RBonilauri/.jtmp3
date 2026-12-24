@@ -12,29 +12,16 @@ import 'package:jtmp3/core/play_order.dart';
 import 'package:jtmp3/core/song.dart';
 import 'package:jtmp3/data/cover_store.dart';
 import 'package:jtmp3/data/library_controller.dart';
-import 'package:jtmp3/data/music_source.dart';
 import 'package:jtmp3/data/playback.dart';
 import 'package:jtmp3/data/playlist_controller.dart';
+import 'package:jtmp3/data/tag_editor.dart';
 import 'package:jtmp3/data/theme_setting.dart';
 import 'package:jtmp3/data/update_controller.dart';
 import 'package:jtmp3/ui/app.dart';
 import 'package:jtmp3/ui/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class FakeSource implements MusicSource {
-  FakeSource(this.list, {this.allowed = true, this.accepts = true});
-  List<Song> list;
-  bool allowed;
-  bool accepts;
-  @override
-  Future<bool> hasPermission() async => allowed;
-  @override
-  Future<bool> requestPermission() async => allowed = accepts;
-  @override
-  Future<void> openSettings() async {}
-  @override
-  Future<List<Song>> songs() async => list;
-}
+import 'support_tags.dart';
 
 String releaseJson(int build, [String version = '1.2.0']) =>
     '{"name":".jtmp3 $version (build $build)","assets":[{"name":"jtmp3.apk",'
@@ -105,6 +92,15 @@ class FakePlayback extends Playback {
   @override
   Future<void> setMode(PlayMode m) => _set(() => mode = m);
   @override
+  void updateSongs(Map<String, Song> byId) => _set(() {
+    for (final q in queue) {
+      q.song = byId[q.song.id] ?? q.song;
+    }
+  });
+  @override
+  Future<void> whileReleased(Set<String> ids, Future<void> Function() action) =>
+      action();
+  @override
   Future<void> jumpTo(QueueItem item) =>
       _set(() => index = queue.indexOf(item));
   @override
@@ -124,7 +120,18 @@ class FakePlayback extends Playback {
 }
 
 /// Pochette d'essai pour un morceau sur deux, si COVER indique une image.
-class FakeCovers implements CoverStore {
+class FakeCovers extends CoverStore {
+  final chosen = <String>{};
+  @override
+  void choose(Iterable<Song> songs, String? path) {
+    path == null
+        ? chosen.removeAll(songs.map((s) => s.id))
+        : chosen.addAll(songs.map((s) => s.id));
+    notifyListeners();
+  }
+
+  @override
+  bool hasChosen(Song song) => chosen.contains(song.id);
   @override
   Future<String?> path(Song song, {required bool large}) async =>
       song.artist == 'Nora Velin' ? Platform.environment['COVER'] : null;
@@ -147,6 +154,7 @@ final songs = [
       album: const ['Rive gauche', 'Phares', '', 'Mineur'][i % 4],
       albumId: '${i % 4}',
       uri: 'content://$i',
+      fileName: '$i.mp3',
       addedAt: DateTime(2026).add(Duration(hours: i * 37 % 1000)),
       duration: Duration(seconds: 150 + i * 53 % 200),
     ),
@@ -154,7 +162,7 @@ final songs = [
 
 Future<FakePlayback> pump(
   WidgetTester tester, {
-  FakeSource? source,
+  FakePhone? source,
   FakeUpdates? updates,
   Brightness brightness = Brightness.dark,
   double textScale = 1,
@@ -167,14 +175,17 @@ Future<FakePlayback> pump(
   addTearDown(tester.platformDispatcher.clearAllTestValues);
   final prefs = await SharedPreferences.getInstance();
   final playback = FakePlayback();
-  final library = LibraryController(source ?? FakeSource(songs), prefs);
+  final phone = source ?? FakePhone(songs);
+  final library = LibraryController(phone, prefs);
+  final playlists = PlaylistController(prefs, library);
   await tester.pumpWidget(
     RepaintBoundary(
       key: const Key('shot'),
       child: JtMp3App(
         services: Services(
           library: library,
-          playlists: PlaylistController(prefs, library),
+          playlists: playlists,
+          editor: TagEditor(phone, library, playlists, playback, prefs),
           playback: playback,
           covers: FakeCovers(),
           theme: ThemeSetting(prefs),
@@ -318,7 +329,10 @@ void main() {
   });
 
   testWidgets('demande puis refus de l\'autorisation', (tester) async {
-    final source = FakeSource(songs, allowed: false, accepts: false);
+    final source =
+        FakePhone(songs)
+          ..allowed = false
+          ..grants = false;
     await pump(tester, source: source);
     await tester.tap(find.text("Autoriser l'accès"));
     await tester.pumpAndSettle();
@@ -332,7 +346,7 @@ void main() {
   });
 
   testWidgets('dossier vide et grande police sans débordement', (tester) async {
-    await pump(tester, source: FakeSource([]), textScale: 2);
+    await pump(tester, source: FakePhone([]), textScale: 2);
     expect(find.text('Aucun MP3'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     final playback = await pump(tester, textScale: 2);
@@ -506,8 +520,7 @@ void main() {
     expect(find.text('2 titres'), findsOneWidget);
     await tester.longPress(find.text('Aube'));
     await tester.pumpAndSettle();
-    await shot(tester, 'actions');
-    await tester.tap(find.text('Retirer de la playlist'));
+    await tester.tap(find.text('Retirer'));
     await tester.pumpAndSettle();
     expect(find.text('1 titre'), findsOneWidget);
     await tester.tap(find.byTooltip('Modifier la playlist'));
@@ -533,7 +546,7 @@ void main() {
     expect(playback.queue[1].song.title, 'Aube bleu');
     await tester.longPress(find.text('Aube bleu'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ajouter à une playlist'));
+    await tester.tap(find.text('Playlist'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Nouvelle playlist'));
     await tester.pumpAndSettle();
@@ -563,6 +576,134 @@ void main() {
     tester.view.physicalSize = const Size(2576, 1160);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('plusieurs morceaux : artiste et style écrits, puis annulés', (
+    tester,
+  ) async {
+    final phone = FakePhone(songs);
+    await pump(tester, source: phone);
+    await tester.longPress(find.text('Aube'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aube (live)'));
+    await tester.tap(find.text('Bitume'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 morceaux'), findsOneWidget);
+    await shot(tester, 'selection');
+    await tester.tap(find.text('Modifier'));
+    await tester.pumpAndSettle();
+    expect(find.text('Plusieurs valeurs'), findsWidgets);
+    await tester.enterText(
+      find.byKey(const Key('champ Artiste')),
+      'Nora Vélin',
+    );
+    await tester.pumpAndSettle();
+    await images(tester);
+    await shot(tester, 'modifier');
+    await tester.scrollUntilVisible(
+      find.text('Rap'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Rap'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 morceaux modifiés.'), findsOneWidget);
+    expect(find.text('Nora Vélin'), findsNWidgets(3));
+    Song seen(String title) => phone.seen.firstWhere((s) => s.title == title);
+    expect(seen('Aube').genre, 'Rap');
+    // Les albums différents n'ont pas été touchés.
+    expect(seen('Aube').album, 'Rive gauche');
+    expect(seen('Bitume').album, 'Phares');
+
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(seen('Aube').artist, 'Les Quais');
+    expect(seen('Aube').genre, '');
+    expect(find.text('Nora Vélin'), findsNothing);
+  });
+
+  testWidgets('titre corrigé : playlist et lecture en cours suivent', (
+    tester,
+  ) async {
+    final playback = await pump(tester);
+    await tester.tap(find.text('Aube'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('open-player')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ajouter aux favoris'));
+    await tester.tap(find.byTooltip('Modifier les infos'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('champ Titre')), '');
+    await tester.pumpAndSettle();
+    expect(find.text('Il faut un titre.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('champ Titre')), 'Aurore');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(playback.current!.title, 'Aurore');
+    expect(find.byTooltip('Retirer des favoris'), findsOneWidget);
+  });
+
+  testWidgets('refus d’Android et fichier impossible à écrire', (tester) async {
+    final phone = FakePhone(songs)..accepts = false;
+    await pump(tester, source: phone);
+    Future<void> style() async {
+      await tester.tap(find.text('Style'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rap'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.longPress(find.text('Aube'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aube bleu'));
+    await tester.pumpAndSettle();
+    await style();
+    expect(find.textContaining("Rien n'a été modifié"), findsOneWidget);
+    expect(phone.seen.every((s) => s.genre.isEmpty), isTrue);
+
+    phone
+      ..accepts = true
+      ..broken.add(phone.seen.firstWhere((s) => s.title == 'Aube').id);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    await style();
+    expect(find.text('1 fichier laissé tel quel'), findsOneWidget);
+    expect(find.textContaining('carte pleine'), findsOneWidget);
+    await tester.tap(find.text('Compris'));
+    await tester.pumpAndSettle();
+    expect(phone.seen.where((s) => s.genre == 'Rap').single.title, 'Aube bleu');
+    // Seul le fichier modifié est dans l'historique.
+    final prefs = await SharedPreferences.getInstance();
+    expect('"id":'.allMatches(prefs.getString('edits')!).length, 1);
+  });
+
+  testWidgets('écriture coupée terminée à l’ouverture', (tester) async {
+    final phone = FakePhone(songs)..cut = ['3'];
+    await pump(tester, source: phone);
+    expect(phone.cut, isEmpty);
+    expect(phone.asked, 1);
+    expect(find.textContaining('elle est terminée'), findsOneWidget);
+  });
+
+  testWidgets('retour quitte la sélection, tout cocher suit la recherche', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.longPress(find.text('Aube'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'bitume');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tout cocher'));
+    await tester.pumpAndSettle();
+    expect(find.text('7 morceaux'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('7 morceaux'), findsNothing);
+    expect(find.byTooltip('Options'), findsOneWidget);
   });
 
   test('Release sans APK ou sans numéro refusée', () {

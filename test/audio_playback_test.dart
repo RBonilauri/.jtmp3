@@ -19,6 +19,7 @@ class FakePlayer extends AudioPlayerPlatform {
   Duration position = Duration.zero;
   LoopModeMessage loop = LoopModeMessage.off;
   int loads = 0;
+  Duration startedAt = Duration.zero;
 
   String get playing => uris[current];
 
@@ -49,7 +50,7 @@ class FakePlayer extends AudioPlayerPlatform {
       (request.audioSourceMessage as ConcatenatingAudioSourceMessage).children,
     );
     current = request.initialIndex ?? 0;
-    position = Duration.zero;
+    position = startedAt = request.initialPosition ?? Duration.zero;
     emit();
     return LoadResponse(duration: const Duration(minutes: 3));
   }
@@ -151,7 +152,11 @@ class FakePlatform extends JustAudioPlatform with MockPlatformInterfaceMixin {
   ) async => DisposeAllPlayersResponse();
 }
 
-class NoCovers implements CoverStore {
+class NoCovers extends CoverStore {
+  @override
+  void choose(Iterable<Song> songs, String? path) {}
+  @override
+  bool hasChosen(Song song) => false;
   @override
   Future<String?> path(Song song, {required bool large}) async => null;
 }
@@ -299,6 +304,37 @@ void main() {
     expect(order(), 'adbcdef');
     expectInSync();
   });
+
+  test(
+    'écriture du morceau en cours : lâché, puis repris au même endroit',
+    () async {
+      await playback.playFrom(songs, 1);
+      await playback.seek(const Duration(seconds: 40));
+      await settle();
+      final before = platform.player;
+      var ran = false;
+      await playback.whileReleased({'b'}, () async {
+        ran = true;
+        // La notification ne doit pas disparaître pendant l'écriture.
+        expect(handler.playbackState.value.playing, isTrue);
+      });
+      await settle();
+      expect(ran, isTrue);
+      expect(identical(platform.player, before), isFalse);
+      expect(playback.playing, isTrue);
+      expect(playback.current!.title, 'b');
+      expect(platform.player.startedAt.inSeconds, inInclusiveRange(40, 42));
+
+      // Un morceau plus loin dans la file ne coupe rien.
+      final now = platform.player;
+      await playback.whileReleased({'f'}, () async {});
+      expect(identical(platform.player, now), isTrue);
+
+      playback.updateSongs({'b': songs[5]});
+      expect(playback.current!.title, 'f');
+      expect(handler.mediaItem.value!.title, 'f');
+    },
+  );
 
   test('« Lire ensuite » sans rien en cours lance le morceau', () async {
     await playback.playNext(songs[2]);

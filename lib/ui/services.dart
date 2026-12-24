@@ -4,6 +4,7 @@ import '../data/cover_store.dart';
 import '../data/library_controller.dart';
 import '../data/playback.dart';
 import '../data/playlist_controller.dart';
+import '../data/tag_editor.dart';
 import '../data/theme_setting.dart';
 import '../data/update_controller.dart';
 
@@ -14,6 +15,7 @@ class Services {
     required this.playlists,
     required this.playback,
     required this.covers,
+    required this.editor,
     required this.theme,
     required this.update,
   });
@@ -22,6 +24,7 @@ class Services {
   final PlaylistController playlists;
   final Playback playback;
   final CoverStore covers;
+  final TagEditor editor;
   final ThemeSetting theme;
   final UpdateController update;
 

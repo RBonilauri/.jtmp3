@@ -37,8 +37,10 @@ class LibraryController extends ChangeNotifier {
 
   List<SongGroup> _artists = const [];
   List<SongGroup> _albums = const [];
+  List<SongGroup> _genres = const [];
   List<SongGroup> artists = const [];
   List<SongGroup> albums = const [];
+  List<SongGroup> genres = const [];
 
   SortMode get sort => _sort;
   String get query => _query;
@@ -51,6 +53,7 @@ class LibraryController extends ChangeNotifier {
         _all = await _source.songs();
         _artists = artistsOf(_all);
         _albums = albumsOf(_all);
+        _genres = genresOf(_all);
         _resort();
         status = LibraryStatus.ready;
       }
@@ -61,6 +64,13 @@ class LibraryController extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  /// Tous les groupes, sans tenir compte de la recherche.
+  List<SongGroup> allOf(GroupKind kind) => switch (kind) {
+    GroupKind.artist => _artists,
+    GroupKind.album => _albums,
+    GroupKind.genre => _genres,
+  };
 
   Future<void> askPermission() async {
     refused = !await _source.requestPermission();
@@ -87,6 +97,7 @@ class LibraryController extends ChangeNotifier {
     sorted = sortSongs(_all, _sort);
     _artists = sortGroups(_artists, _sort);
     _albums = sortGroups(_albums, _sort);
+    _genres = sortGroups(_genres, _sort);
     _filter();
   }
 
@@ -94,5 +105,6 @@ class LibraryController extends ChangeNotifier {
     visible = searchSongs(sorted, _query);
     artists = searchEntries(_artists, _query, (g) => g.title);
     albums = searchEntries(_albums, _query, (g) => '${g.title} ${g.subtitle}');
+    genres = searchEntries(_genres, _query, (g) => g.title);
   }
 }

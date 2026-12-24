@@ -9,6 +9,7 @@ import 'cover.dart';
 import 'group_tile.dart';
 import 'message.dart';
 import 'player_bar.dart';
+import 'selection.dart';
 import 'services.dart';
 import 'song_actions.dart';
 import 'song_picker.dart';
@@ -25,18 +26,38 @@ void openGroup(BuildContext context, SongGroup group) =>
 void openPlaylist(BuildContext context, String id) =>
     _open(context, PlaylistScreen(id: id));
 
-/// Morceaux d'un artiste ou d'un album.
+/// Morceaux d'un artiste, d'un album ou d'un style.
 class GroupScreen extends StatelessWidget {
   const GroupScreen({super.key, required this.group});
 
   final SongGroup group;
 
   @override
-  Widget build(BuildContext context) => _SongPage(
-    title: group.title,
-    subtitle: group.subtitle,
-    songs: group.songs,
-  );
+  Widget build(BuildContext context) {
+    final library = Services.of(context).library;
+    return ListenableBuilder(
+      listenable: library,
+      builder: (context, _) {
+        // Relu à chaque fois : une modification peut déplacer des morceaux.
+        final now =
+            library
+                .allOf(group.kind)
+                .where((g) => g.id == group.id)
+                .firstOrNull;
+        return _SongPage(
+          title: now?.title ?? group.title,
+          subtitle: now?.subtitle ?? '',
+          songs: now?.songs ?? const [],
+          empty: Message(
+            title: 'Plus aucun morceau ici',
+            body: 'Ils ont été rangés ailleurs.',
+            action: 'Retour',
+            onAction: () async => Navigator.of(context).pop(),
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// Morceaux d'une playlist, à réordonner ou retirer.
@@ -143,7 +164,7 @@ class PlaylistScreen extends StatelessWidget {
   }
 }
 
-class _SongPage extends StatelessWidget {
+class _SongPage extends StatefulWidget {
   const _SongPage({
     required this.title,
     required this.subtitle,
@@ -163,22 +184,69 @@ class _SongPage extends StatelessWidget {
   final void Function(Song song)? onRemove;
 
   @override
-  Widget build(BuildContext context) {
+  State<_SongPage> createState() => _SongPageState();
+}
+
+class _SongPageState extends State<_SongPage> {
+  final _selection = Selection();
+
+  List<Song> get songs => widget.songs;
+
+  @override
+  void dispose() {
+    _selection.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _selection,
+    builder:
+        (context, _) => PopScope(
+          canPop: !_selection.active,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) _selection.clear();
+          },
+          child: _page(context),
+        ),
+  );
+
+  Widget _page(BuildContext context) {
     final playback = Services.of(context).playback;
     final scheme = Theme.of(context).colorScheme;
-    final move = onMove;
+    final active = _selection.active;
+    final move = active ? null : widget.onMove;
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: scheme.surface,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          tooltip: 'Retour',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
-        ),
-        actions: actions,
-      ),
-      bottomNavigationBar: const PlayerBar(),
+      appBar:
+          active
+              ? PreferredSize(
+                preferredSize: const Size.fromHeight(kToolbarHeight),
+                child: SafeArea(
+                  bottom: false,
+                  child: SelectionBar(selection: _selection, shown: songs),
+                ),
+              )
+              : AppBar(
+                backgroundColor: scheme.surface,
+                scrolledUnderElevation: 0,
+                leading: IconButton(
+                  tooltip: 'Retour',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.arrow_back),
+                ),
+                actions: widget.actions,
+              ),
+      bottomNavigationBar:
+          active
+              ? SelectionActions(
+                selection: _selection,
+                songs: songs,
+                onRemove:
+                    widget.onRemove == null
+                        ? null
+                        : (chosen) => chosen.forEach(widget.onRemove!),
+              )
+              : const PlayerBar(),
       body: ListenableBuilder(
         listenable: playback,
         builder:
@@ -186,7 +254,7 @@ class _SongPage extends StatelessWidget {
               slivers: [
                 SliverToBoxAdapter(child: _header(context)),
                 if (songs.isEmpty)
-                  SliverToBoxAdapter(child: empty)
+                  SliverToBoxAdapter(child: widget.empty)
                 else if (move != null)
                   SliverReorderableList(
                     itemCount: songs.length,
@@ -228,18 +296,21 @@ class _SongPage extends StatelessWidget {
   Widget _tile(BuildContext context, int i, Widget? trailing) {
     final playback = Services.of(context).playback;
     final song = songs[i];
-    final remove = onRemove;
     return SongTile(
       song: song,
       current: playback.current?.id == song.id,
       trailing: trailing,
-      onTap: () => playback.playFrom(songs, i),
+      checked: _selection.active ? _selection.contains(song) : null,
+      onTap:
+          () =>
+              _selection.active
+                  ? _selection.toggle(song)
+                  : playback.playFrom(songs, i),
       onLongPress:
-          () => showSongActions(
-            context,
-            song,
-            onRemove: remove == null ? null : () => remove(song),
-          ),
+          () =>
+              _selection.active
+                  ? _selection.toggle(song)
+                  : _selection.start(song),
     );
   }
 
@@ -260,7 +331,7 @@ class _SongPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      title,
+                      widget.title,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -272,7 +343,7 @@ class _SongPage extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       [
-                        if (subtitle.isNotEmpty) subtitle,
+                        if (widget.subtitle.isNotEmpty) widget.subtitle,
                         songCount(songs.length),
                       ].join(' · '),
                       style: TextStyle(color: scheme.onSurfaceVariant),

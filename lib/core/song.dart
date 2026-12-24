@@ -11,6 +11,9 @@ class Song {
     this.albumId = '',
     this.track = 0,
     this.modified = 0,
+    this.genre = '',
+    this.year = 0,
+    this.fileName = '',
   });
 
   final String id;
@@ -34,8 +37,16 @@ class Song {
   /// Date de modification du fichier : une pochette changée est relue.
   final int modified;
 
+  /// Style, vide si inconnu.
+  final String genre;
+
+  /// 0 si inconnue.
+  final int year;
+  final String fileName;
+
   factory Song.fromMap(Map<Object?, Object?> map) {
     final artist = (map['artist'] as String? ?? '').trim();
+    final genre = (map['genre'] as String? ?? '').trim();
     final album = (map['album'] as String? ?? '').trim();
     // Sans album, Android donne le nom du dossier.
     final named = album != '<unknown>' && album.toLowerCase() != 'music';
@@ -44,6 +55,9 @@ class Song {
       albumId: named ? '${map['albumId'] ?? ''}' : '',
       track: (map['track'] as num?)?.toInt() ?? 0,
       modified: (map['modified'] as num?)?.toInt() ?? 0,
+      genre: genre == '<unknown>' ? '' : genre,
+      year: (map['year'] as num?)?.toInt() ?? 0,
+      fileName: map['fileName'] as String? ?? '',
       id: '${map['id']}',
       title: (map['title'] as String? ?? '').trim(),
       artist: artist == '<unknown>' ? '' : artist,

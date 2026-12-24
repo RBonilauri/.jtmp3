@@ -73,9 +73,10 @@ class SongLookup {
   final Map<String, Song> _byId;
   final Map<String, Song> _bySignature;
 
-  Song? find(SongRef ref) {
+  /// [edited] : morceaux dont .jtmp3 vient de changer le titre.
+  Song? find(SongRef ref, {Set<String> edited = const {}}) {
     final song = _byId[ref.id];
-    return song != null && song.title == ref.title
+    return song != null && (song.title == ref.title || edited.contains(ref.id))
         ? song
         : _bySignature[ref.signature];
   }

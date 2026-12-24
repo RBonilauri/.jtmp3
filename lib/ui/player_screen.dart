@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/play_order.dart';
 import '../core/song.dart';
 import 'cover.dart';
+import 'edit_screen.dart';
 import 'player_controls.dart';
 import 'queue_sheet.dart';
 import 'services.dart';
@@ -57,6 +58,11 @@ class PlayerScreen extends StatelessWidget {
                           icon: const Icon(Icons.keyboard_arrow_down),
                         ),
                         const Spacer(),
+                        IconButton(
+                          tooltip: 'Modifier les infos',
+                          onPressed: () => openEditor(context, [song]),
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
                         IconButton(
                           tooltip: 'Ajouter à une playlist',
                           onPressed: () => showAddToPlaylist(context, [song]),

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/theme_setting.dart';
 import '../data/update_controller.dart';
+import 'history_screen.dart';
+import 'services.dart';
 
 Future<void> showSettings(
   BuildContext context, {
@@ -65,6 +67,9 @@ class SettingsSheet extends StatelessWidget {
                   ),
             ),
             const SizedBox(height: 28),
+            const Text('Mes fichiers MP3', style: section),
+            const _FileOptions(),
+            const SizedBox(height: 28),
             ListenableBuilder(
               listenable: update,
               builder:
@@ -111,4 +116,60 @@ class SettingsSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+class _FileOptions extends StatefulWidget {
+  const _FileOptions();
+
+  @override
+  State<_FileOptions> createState() => _FileOptionsState();
+}
+
+class _FileOptionsState extends State<_FileOptions> {
+  late final _files = Services.of(context).editor.files;
+  late final AppLifecycleListener _lifecycle;
+  bool? _direct;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+    _lifecycle = AppLifecycleListener(onResume: _check);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _check() async {
+    final direct = await _files.canSkipConfirmation();
+    if (mounted) setState(() => _direct = direct);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Modifications faites'),
+        subtitle: const Text('Voir et annuler'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () {
+          final navigator = Navigator.of(context)..pop();
+          navigator.push(
+            MaterialPageRoute<void>(builder: (_) => const HistoryScreen()),
+          );
+        },
+      ),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Modifier sans confirmer à chaque fois'),
+        subtitle: const Text('Se règle dans Android'),
+        value: _direct ?? false,
+        onChanged: _direct == null ? null : (_) => _files.askSkipConfirmation(),
+      ),
+    ],
+  );
 }

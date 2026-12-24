@@ -8,6 +8,7 @@ MAIN = ROOT / 'android/app/src/main'
 
 PERMISSIONS = '''    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.MANAGE_MEDIA"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
@@ -48,6 +49,7 @@ for kt in MAIN.rglob('MainActivity.kt'):
     kt.unlink()
 java = MAIN / 'java/fr/pickles/jtmp3'
 java.mkdir(parents=True, exist_ok=True)
-shutil.copy(ROOT / 'tool/android/MainActivity.java', java)
+for source in (ROOT / 'tool/android').glob('*.java'):
+    shutil.copy(source, java)
 shutil.copytree(ROOT / 'tool/android/res', MAIN / 'res', dirs_exist_ok=True)
 print('Projet Android configuré.')

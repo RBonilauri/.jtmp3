@@ -17,7 +17,9 @@ enum PlayMode {
 /// Une place dans la liste de lecture. Le même morceau peut y être deux fois.
 class QueueItem {
   QueueItem(this.song);
-  final Song song;
+
+  /// Change quand les infos du fichier sont modifiées.
+  Song song;
 }
 
 /// Jusqu'à cette durée, « précédent » passe au morceau d'avant ; ensuite, il

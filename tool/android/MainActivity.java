@@ -20,6 +20,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,10 +37,12 @@ public class MainActivity extends AudioServiceActivity {
     private static final ExecutorService COVERS = Executors.newFixedThreadPool(2);
 
     private MethodChannel.Result pendingPermission;
+    private TagFiles tagFiles;
 
     @Override
     public void configureFlutterEngine(FlutterEngine engine) {
         super.configureFlutterEngine(engine);
+        tagFiles = new TagFiles(this, engine.getDartExecutor().getBinaryMessenger());
         new MethodChannel(
                 engine.getDartExecutor().getBinaryMessenger(), "fr.pickles.jtmp3/library")
                 .setMethodCallHandler((call, result) -> {
@@ -105,6 +108,12 @@ public class MainActivity extends AudioServiceActivity {
         result.success(granted());
     }
 
+    @Override
+    protected void onActivityResult(int request, int code, Intent data) {
+        if (tagFiles != null && tagFiles.onActivityResult(request, code, data)) return;
+        super.onActivityResult(request, code, data);
+    }
+
     /** Chemin d'un JPEG de la pochette, gardé en cache, ou null sans pochette. */
     private void loadArtwork(MethodCall call, MethodChannel.Result result) {
         long id = Long.parseLong(call.argument("id"));
@@ -143,7 +152,11 @@ public class MainActivity extends AudioServiceActivity {
         } finally {
             reader.release();
         }
-        if (data == null) return null;
+        return data == null ? null : square(data, size);
+    }
+
+    /** Image carrée et centrée, d'au plus size pixels de côté. */
+    static Bitmap square(byte[] data, int size) {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(data, 0, data.length, options);
@@ -179,7 +192,11 @@ public class MainActivity extends AudioServiceActivity {
                 + " AND _display_name LIKE '%.mp3'";
         String[] args = {relative ? "Music/%" : "/storage/%/Music/%"};
         String[] columns = {"_id", "title", "artist", "duration", "date_added",
-                "album", "album_id", "track", "date_modified"};
+                "album", "album_id", "track", "date_modified", "year", "_display_name"};
+        if (Build.VERSION.SDK_INT >= 30) {
+            columns = Arrays.copyOf(columns, columns.length + 1);
+            columns[columns.length - 1] = "genre";
+        }
         Uri table = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
         List<Map<String, Object>> songs = new ArrayList<>();
         try (Cursor c = getContentResolver().query(table, columns, where, args, null)) {
@@ -196,6 +213,9 @@ public class MainActivity extends AudioServiceActivity {
                 song.put("albumId", c.getLong(6));
                 song.put("track", c.getInt(7));
                 song.put("modified", c.getLong(8));
+                song.put("year", c.getInt(9));
+                song.put("fileName", c.getString(10));
+                song.put("genre", c.getColumnCount() > 11 ? c.getString(11) : null);
                 songs.add(song);
             }
         }

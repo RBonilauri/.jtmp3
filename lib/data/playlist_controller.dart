@@ -24,6 +24,7 @@ class PlaylistController extends ChangeNotifier {
   List<Song>? _resolvedFrom;
   Map<String, List<Song>> _songs = const {};
   Set<String> _favorites = const {};
+  Set<String> _edited = const {};
 
   /// Favoris d'abord, puis les autres par ordre de création.
   List<Playlist> get playlists => _playlists;
@@ -71,9 +72,7 @@ class PlaylistController extends ChangeNotifier {
 
   void remove(String id, Song song) => _update(
     id,
-    (p) => p.copyWith(
-      refs: [...p.refs.where((r) => _lookup.find(r)?.id != song.id)],
-    ),
+    (p) => p.copyWith(refs: [...p.refs.where((r) => _find(r)?.id != song.id)]),
   );
 
   /// Déplace un morceau ; [to] est sa place une fois retiré de la liste.
@@ -86,11 +85,36 @@ class PlaylistController extends ChangeNotifier {
         refs: [
           ...songs.map(SongRef.of),
           // Fichiers absents pour l'instant (carte SD retirée) : gardés.
-          ...p.refs.where((r) => _lookup.find(r) == null),
+          ...p.refs.where((r) => _find(r) == null),
         ],
       ),
     );
   }
+
+  /// Garde dans les playlists les morceaux [ids], dont le titre ou l'artiste
+  /// vient de changer, pendant que [reload] relit la bibliothèque.
+  Future<void> follow(Set<String> ids, Future<void> Function() reload) async {
+    _edited = ids;
+    try {
+      await reload();
+      _save([
+        for (final p in _playlists)
+          p.copyWith(
+            refs: [
+              for (final r in p.refs)
+                switch (ids.contains(r.id) ? _find(r) : null) {
+                  final song? => SongRef.of(song),
+                  null => r,
+                },
+            ],
+          ),
+      ]);
+    } finally {
+      _edited = const {};
+    }
+  }
+
+  Song? _find(SongRef ref) => _lookup.find(ref, edited: _edited);
 
   void _update(String id, Playlist Function(Playlist) change) =>
       _save([for (final p in _playlists) p.id == id ? change(p) : p]);
@@ -129,7 +153,7 @@ class PlaylistController extends ChangeNotifier {
       for (final p in _playlists)
         p.id: [
           for (final r in p.refs)
-            if (_lookup.find(r) case final song?) song,
+            if (_find(r) case final song?) song,
         ],
     };
     _favorites = {for (final s in songsOf(Playlist.favoritesId)) s.id};

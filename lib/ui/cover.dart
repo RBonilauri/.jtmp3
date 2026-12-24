@@ -33,6 +33,17 @@ class _CoverState extends State<Cover> {
   void initState() {
     super.initState();
     _load();
+    _covers.addListener(_reload);
+  }
+
+  late final _covers = Services.of(context).covers;
+
+  void _reload() => setState(_load);
+
+  @override
+  void dispose() {
+    _covers.removeListener(_reload);
+    super.dispose();
   }
 
   @override
@@ -46,10 +57,7 @@ class _CoverState extends State<Cover> {
 
   void _load() {
     final song = widget.song;
-    _path =
-        song == null
-            ? null
-            : Services.of(context).covers.path(song, large: widget.large);
+    _path = song == null ? null : _covers.path(song, large: widget.large);
   }
 
   @override

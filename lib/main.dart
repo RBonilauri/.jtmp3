@@ -8,6 +8,8 @@ import 'data/github_update_source.dart';
 import 'data/library_controller.dart';
 import 'data/music_source.dart';
 import 'data/playlist_controller.dart';
+import 'data/tag_editor.dart';
+import 'data/tag_files.dart';
 import 'data/theme_setting.dart';
 import 'data/update_controller.dart';
 import 'ui/app.dart';
@@ -26,13 +28,22 @@ Future<void> main() async {
   );
   final prefs = await SharedPreferences.getInstance();
   final library = LibraryController(AndroidMusicSource(), prefs);
-  final covers = AndroidCoverStore();
+  final covers = AndroidCoverStore(prefs);
+  final playlists = PlaylistController(prefs, library);
+  final playback = AudioPlayback(handler, covers);
   runApp(
     JtMp3App(
       services: Services(
         library: library,
-        playlists: PlaylistController(prefs, library),
-        playback: AudioPlayback(handler, covers),
+        playlists: playlists,
+        playback: playback,
+        editor: TagEditor(
+          AndroidTagFiles(),
+          library,
+          playlists,
+          playback,
+          prefs,
+        ),
         covers: covers,
         theme: ThemeSetting(prefs),
         update: UpdateController(GitHubUpdateSource()),
