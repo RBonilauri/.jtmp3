@@ -41,6 +41,7 @@ class HomeWidget {
         'toggle' => _playback.toggle(),
         'next' => _playback.next(),
         'previous' => _playback.previous(),
+        'mode' => _playback.setMode(_playback.mode.next),
         _ => Future<void>.value(),
       }.ignore();
 
@@ -52,10 +53,11 @@ class HomeWidget {
   Future<void> _update() async {
     final song = _playback.current;
     final playing = _playback.playing;
+    final mode = _playback.mode;
     final now =
         song == null
             ? 'rien'
-            : '${song.id}/${song.title}/${song.artist}/${song.modified}/$playing';
+            : '${song.id}/${song.title}/${song.artist}/${song.modified}/$playing/$mode';
     if (now == _shown) return;
     _shown = now;
     final turn = ++_turn;
@@ -68,6 +70,7 @@ class HomeWidget {
         artist: song?.artist,
         cover: cover,
         playing: playing,
+        mode: mode,
       );
     } catch (e) {
       debugPrint('Widget : $e');

@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 
+import '../core/play_order.dart';
+
 /// Partie Android disponible même sans écran ouvert (`packages/jtmp3_natif`).
 abstract interface class Natif {
   /// Dossier privé de l'app.
@@ -11,6 +13,7 @@ abstract interface class Natif {
     String? artist,
     String? cover,
     required bool playing,
+    required PlayMode mode,
   });
 
   /// Reçoit les boutons du widget. Renvoie celui touché avant l'ouverture.
@@ -33,11 +36,13 @@ class AndroidNatif implements Natif {
     String? artist,
     String? cover,
     required bool playing,
+    required PlayMode mode,
   }) => channel.invokeMethod<void>('show', {
     'title': title,
     'artist': artist,
     'cover': cover,
     'playing': playing,
+    'mode': mode.name,
   });
 
   @override

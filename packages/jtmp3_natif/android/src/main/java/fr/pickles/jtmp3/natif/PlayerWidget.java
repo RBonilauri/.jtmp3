@@ -17,7 +17,7 @@ import android.view.View;
 import android.widget.RemoteViews;
 
 /**
- * Lecteur sur l'écran d'accueil : pochette, titre, précédent, lecture, suivant.
+ * Lecteur sur l'écran d'accueil : pochette, titre, commandes et mode de lecture.
  *
  * Si l'app est fermée, un bouton démarre le service de lecture sans ouvrir
  * d'écran ; Flutter retrouve alors la dernière liste et exécute la commande.
@@ -32,11 +32,13 @@ public class PlayerWidget extends AppWidgetProvider {
     private static MediaBrowser starter;
 
     /** Enregistre le morceau affiché et met à jour les widgets posés. */
-    static void show(Context context, String title, String artist, String path, boolean playing) {
+    static void show(Context context, String title, String artist, String path, boolean playing,
+                     String mode) {
         state(context).edit()
                 .putString("title", title)
                 .putString("artist", artist)
                 .putString("cover", path)
+                .putString("mode", mode)
                 .putBoolean("playing", playing)
                 .apply();
         update(context);
@@ -76,6 +78,21 @@ public class PlayerWidget extends AppWidgetProvider {
                 playing ? R.drawable.widget_pause : R.drawable.widget_play);
         v.setContentDescription(R.id.widget_play,
                 context.getString(playing ? R.string.widget_pause : R.string.widget_play));
+
+        int icon = R.drawable.widget_mode_auto;
+        int label = R.string.widget_mode_auto;
+        String mode = s.getString("mode", "auto");
+        if ("shuffle".equals(mode)) {
+            icon = R.drawable.widget_mode_shuffle;
+            label = R.string.widget_mode_shuffle;
+        } else if ("repeatOne".equals(mode)) {
+            icon = R.drawable.widget_mode_repeat;
+            label = R.string.widget_mode_repeat;
+        }
+        v.setImageViewResource(R.id.widget_mode, icon);
+        v.setContentDescription(R.id.widget_mode, context.getString(label));
+        v.setViewVisibility(R.id.widget_mode, empty ? View.GONE : View.VISIBLE);
+        v.setOnClickPendingIntent(R.id.widget_mode, command(context, "mode", 4));
 
         Bitmap image = cover(s.getString("cover", null));
         v.setImageViewBitmap(R.id.widget_cover, image);

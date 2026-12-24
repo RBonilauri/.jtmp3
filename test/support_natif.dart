@@ -1,3 +1,4 @@
+import 'package:jtmp3/core/play_order.dart';
 import 'package:jtmp3/data/natif.dart';
 
 class FakeNatif implements Natif {
@@ -7,6 +8,7 @@ class FakeNatif implements Natif {
   String? waiting;
   bool canPin = true;
   int pins = 0;
+  PlayMode? mode;
   void Function(String)? press;
   final shown = <(String?, String?, bool)>[];
 
@@ -18,7 +20,12 @@ class FakeNatif implements Natif {
     String? artist,
     String? cover,
     required bool playing,
-  }) async => shown.add((title, artist, playing));
+    required PlayMode mode,
+  }) async {
+    shown.add((title, artist, playing));
+    this.mode = mode;
+  }
+
   @override
   Future<String?> listen(void Function(String command) onCommand) async {
     press = onCommand;

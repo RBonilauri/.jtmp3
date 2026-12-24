@@ -272,27 +272,53 @@ class AudioPlayback extends Playback {
   });
 
   @override
-  Future<void> restore(List<Song> songs, int index, Duration position) =>
-      _serial(() async {
-        await _configured;
-        if (queue.isNotEmpty || songs.isEmpty) return;
-        final items = [for (final s in songs) QueueItem(s)];
-        _original = items;
-        try {
-          await _player.setAudioSources(
-            [for (final i in items) _audio(i)],
-            initialIndex: index,
-            initialPosition: position,
-          );
-        } on PlayerInterruptedException {
-          return;
-        } on PlayerException catch (e) {
-          // Fichier disparu : repartir d'une liste vide.
-          debugPrint('Dernière session : $e');
-          _original = const [];
-          await _player.clearAudioSources();
-        }
-      });
+  List<int> get originalOrder {
+    final places = Map<QueueItem, int>.identity();
+    for (final (i, item) in queue.indexed) {
+      places[item] = i;
+    }
+    return [
+      for (final item in _original)
+        if (places[item] case final place?) place,
+    ];
+  }
+
+  @override
+  Future<void> restore(
+    List<Song> songs,
+    int index,
+    Duration position, {
+    PlayMode mode = PlayMode.auto,
+    List<int>? order,
+  }) => _serial(() async {
+    await _configured;
+    if (queue.isNotEmpty || songs.isEmpty) return;
+    final items = [for (final s in songs) QueueItem(s)];
+    // Un ordre incomplet ferait perdre des morceaux en quittant l'aléatoire.
+    final complete =
+        order != null &&
+        order.length == items.length &&
+        order.toSet().containsAll([for (var i = 0; i < items.length; i++) i]);
+    _original = complete ? [for (final i in order) items[i]] : items;
+    this.mode = mode;
+    try {
+      await _player.setLoopMode(
+        mode == PlayMode.repeatOne ? LoopMode.one : LoopMode.off,
+      );
+      await _player.setAudioSources(
+        [for (final i in items) _audio(i)],
+        initialIndex: index,
+        initialPosition: position,
+      );
+    } on PlayerInterruptedException {
+      return;
+    } on PlayerException catch (e) {
+      // Fichier disparu : repartir d'une liste vide.
+      debugPrint('Dernière session : $e');
+      _original = const [];
+      await _player.clearAudioSources();
+    }
+  });
 
   Future<void> play() async {
     if (_player.processingState == ProcessingState.completed) {

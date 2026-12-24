@@ -28,6 +28,15 @@
         android:importantForAccessibility="no"
         android:src="@drawable/widget_note"/>
 
+    <ImageButton
+        android:id="@+id/widget_mode"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|end"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/widget_mode_auto"
+        android:src="@drawable/widget_mode_auto"/>
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

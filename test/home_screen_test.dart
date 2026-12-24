@@ -87,7 +87,15 @@ class FakePlayback extends Playback {
     playing = true;
   });
   @override
-  Future<void> restore(List<Song> songs, int index, Duration at) => _set(() {
+  List<int> get originalOrder => [for (var i = 0; i < queue.length; i++) i];
+  @override
+  Future<void> restore(
+    List<Song> songs,
+    int index,
+    Duration at, {
+    PlayMode mode = PlayMode.auto,
+    List<int>? order,
+  }) => _set(() {
     queue = [for (final s in songs) QueueItem(s)];
     this.index = index;
   });

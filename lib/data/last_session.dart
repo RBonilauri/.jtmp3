@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/play_order.dart';
 import '../core/song.dart';
 import 'library_controller.dart';
 import 'natif.dart';
@@ -44,9 +45,17 @@ class LastSession {
 
   Future<void> _restore() async {
     if (!await _queueFile.exists() || !await _placeFile.exists()) return;
+    final saved = jsonDecode(await _queueFile.readAsString());
+    // La version 1.3.4 n'enregistrait que les morceaux.
+    final (rows, order) = switch (saved) {
+      {'songs': final List<dynamic> s, 'order': final List<dynamic> o} => (
+        s,
+        o.cast<int>(),
+      ),
+      _ => (saved as List<dynamic>, null),
+    };
     final songs = [
-      for (final s in jsonDecode(await _queueFile.readAsString()) as List)
-        Song.fromJson(s as Map<String, dynamic>),
+      for (final s in rows) Song.fromJson(s as Map<String, dynamic>),
     ];
     final place =
         jsonDecode(await _placeFile.readAsString()) as Map<String, dynamic>;
@@ -60,6 +69,8 @@ class LastSession {
       songs,
       index,
       Duration(milliseconds: place['ms'] as int),
+      mode: PlayMode.values.asNameMap()[place['mode']] ?? PlayMode.auto,
+      order: order,
     );
   }
 
@@ -84,7 +95,8 @@ class LastSession {
       _queueTimer?.cancel();
       _queueTimer = Timer(const Duration(milliseconds: 800), _saveQueue);
     }
-    final place = '${_playback.current?.id}/${_playback.playing}';
+    final place =
+        '${_playback.current?.id}/${_playback.playing}/${_playback.mode}';
     if (place != _savedPlace) {
       _savedPlace = place;
       _savePlace();
@@ -96,8 +108,10 @@ class LastSession {
     if (gap.inSeconds.abs() >= 15) _savePlace();
   }
 
-  void _saveQueue() =>
-      _write(_queueFile, [for (final q in _playback.queue) q.song.toJson()]);
+  void _saveQueue() => _write(_queueFile, {
+    'songs': [for (final q in _playback.queue) q.song.toJson()],
+    'order': _playback.originalOrder,
+  });
 
   void _savePlace() {
     final song = _playback.current;
@@ -107,6 +121,7 @@ class LastSession {
       'id': song.id,
       'index': _playback.index,
       'ms': _savedAt.inMilliseconds,
+      'mode': _playback.mode.name,
     });
   }
 

@@ -425,6 +425,43 @@ void main() {
     expect(natif.shown.last, ('f', '', false));
   });
 
+  test('widget : le mode change et survit à la fermeture', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final dir = Directory.systemTemp.createTempSync('jtmp3');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    LibraryController library() => LibraryController(FakePhone(songs), prefs);
+    var natif = FakeNatif(dir: dir.path);
+    await LastSession(natif, playback, library()).start();
+    await HomeWidget(natif, playback, NoCovers()).start();
+    await playback.playFrom(songs, 2);
+    await settle();
+    expect(natif.mode, PlayMode.auto);
+    natif.press!('mode');
+    await settle();
+    expect(natif.mode, PlayMode.shuffle);
+    expect(playback.current!.title, 'c');
+    final shuffled = order();
+    await Future<void>.delayed(const Duration(milliseconds: 1000));
+
+    handler = MusicHandler();
+    playback = AudioPlayback(handler, NoCovers());
+    natif = FakeNatif(dir: dir.path);
+    await LastSession(natif, playback, library()).start();
+    await HomeWidget(natif, playback, NoCovers()).start();
+    await settle();
+    expect(natif.mode, PlayMode.shuffle);
+    expect(order(), shuffled);
+    natif.press!('mode');
+    await settle();
+    expect(natif.mode, PlayMode.repeatOne);
+    expect(order(), 'abcdef');
+    expect(playback.current!.title, 'c');
+    natif.press!('mode');
+    await settle();
+    expect(natif.mode, PlayMode.auto);
+  });
+
   test('session abîmée : on démarre sans planter', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

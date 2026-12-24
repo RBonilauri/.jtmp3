@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">Morceau en cours, avec précédent, lecture et suivant</string>
-    <string name="widget_empty">Choisis un morceau</string>
+    <string name="widget_description">Morceau en cours, avec précédent, lecture, suivant et mode de lecture</string>
+    <string name="widget_empty">Choisis un titre</string>
     <string name="widget_previous">Précédent</string>
     <string name="widget_play">Lecture</string>
     <string name="widget_pause">Pause</string>
     <string name="widget_next">Suivant</string>
-    <string name="widget_open">Ouvrir .jtmp3</string>
+    <string name="widget_mode_auto">Mode : lecture auto</string>
+    <string name="widget_mode_shuffle">Mode : aléatoire</string>
+    <string name="widget_mode_repeat">Mode : musique en boucle</string>
 </resources>

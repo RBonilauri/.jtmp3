@@ -23,9 +23,18 @@ abstract class Playback extends ChangeNotifier {
   Future<void> playFrom(List<Song> songs, int index);
   Future<void> toggle();
 
+  /// Places dans [queue] des morceaux dans leur ordre d'avant le mode aléatoire.
+  List<int> get originalOrder;
+
   /// Remet une liste en place sans la lancer. Sans effet si une autre a déjà
-  /// été choisie.
-  Future<void> restore(List<Song> songs, int index, Duration position);
+  /// été choisie. [order] vient de [originalOrder].
+  Future<void> restore(
+    List<Song> songs,
+    int index,
+    Duration position, {
+    PlayMode mode = PlayMode.auto,
+    List<int>? order,
+  });
   Future<void> next();
 
   /// Revient au début, ou au morceau d'avant dans les 5 premières secondes.

@@ -71,8 +71,10 @@ public class NatifPlugin implements FlutterPlugin, MethodChannel.MethodCallHandl
                 String title = call.argument("title");
                 String artist = call.argument("artist");
                 String cover = call.argument("cover");
+                String mode = call.argument("mode");
                 boolean playing = Boolean.TRUE.equals(call.argument("playing"));
-                WIDGET.execute(() -> PlayerWidget.show(context, title, artist, cover, playing));
+                WIDGET.execute(() -> PlayerWidget.show(
+                        context, title, artist, cover, playing, mode));
                 result.success(null);
                 break;
             }
