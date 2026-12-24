@@ -208,7 +208,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: TabBar(
                 isScrollable: true,
                 tabAlignment: TabAlignment.center,
-                labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+                labelPadding: const EdgeInsets.symmetric(horizontal: 10),
                 labelStyle: const TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,

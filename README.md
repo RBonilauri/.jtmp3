@@ -7,6 +7,10 @@ App Android (Flutter) qui lit les MP3 du dossier Music du téléphone : morceaux
 - `lib/ui/` : écran
 - `tool/android/`, `tool/configure_android.py` : partie Android, appliquée par la CI après `flutter create`
 
+## Modifier les MP3
+
+`lib/core/id3.dart` lit et écrit les étiquettes ID3 2.2, 2.3 et 2.4 ; tout ce qui n'est pas modifié est recopié tel quel, et une étiquette abîmée est refusée. `tool/android/TagFiles.java` écrit dans le fichier : si sa taille change, une copie complète est d'abord faite dans l'app, pour réparer une écriture coupée. `lib/data/tag_editor.dart` garde de quoi annuler les 30 dernières modifications.
+
 ## Livrer une version
 
 Monter le numéro dans `VERSION`, puis envoyer sur `main`. La CI teste, compile et publie une Release avec `jtmp3.apk`. L'app la détecte et propose « Mettre à jour ».
