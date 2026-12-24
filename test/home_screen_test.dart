@@ -191,6 +191,13 @@ Future<FakePlayback> pump(
   return playback;
 }
 
+/// L'onglet peut être hors de l'écran avec la police large des tests.
+Future<void> openPlaylists(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('Playlists'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Playlists'));
+}
+
 /// Laisse le temps aux images de se décoder.
 Future<void> images(WidgetTester tester) async {
   if (Platform.environment['COVER'] == null) return;
@@ -418,7 +425,7 @@ void main() {
     await tester.fling(find.byTooltip('Fermer'), const Offset(0, 300), 1500);
     await tester.pumpAndSettle();
     expect(find.byTooltip('Liste de lecture'), findsNothing);
-    await tester.tap(find.text('Playlists'));
+    await openPlaylists(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Favoris'));
     await tester.pumpAndSettle();
@@ -480,7 +487,7 @@ void main() {
     tester,
   ) async {
     await pump(tester);
-    await tester.tap(find.text('Playlists'));
+    await openPlaylists(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Nouvelle playlist'));
     await tester.pumpAndSettle();
@@ -543,6 +550,14 @@ void main() {
     await tester.tap(find.byKey(const Key('open-player')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    tester.view.physicalSize = const Size(2576, 1160);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('accueil en paysage sans débordement', (tester) async {
+    final playback = await pump(tester, updates: FakeUpdates(latest: 6));
+    await playback.playFrom(songs, 0);
     tester.view.physicalSize = const Size(2576, 1160);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/library_index.dart';
@@ -65,27 +67,46 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
       bottom: false,
-      child: ListenableBuilder(
-        listenable: _library,
-        builder:
-            (context, _) => Column(
-              children: [
-                _TopBar(
-                  count:
-                      _library.status == LibraryStatus.ready
-                          ? _library.visible.length
-                          : null,
-                  onSettings:
-                      () => showSettings(
-                        context,
-                        theme: _services.theme,
-                        update: _services.update,
-                      ),
-                ),
-                UpdateBanner(update: _services.update),
-                Expanded(child: _body(context)),
-              ],
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Écran trop bas (paysage, très grande police) : la page défile.
+          final needed = 280 + MediaQuery.textScalerOf(context).scale(160);
+          return SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            child: SizedBox(
+              height: max(box.maxHeight, needed),
+              child: ListenableBuilder(
+                listenable: _library,
+                builder:
+                    (context, _) => Column(
+                      children: [
+                        _TopBar(
+                          count:
+                              _library.status == LibraryStatus.ready
+                                  ? _library.visible.length
+                                  : null,
+                          onSettings:
+                              () => showSettings(
+                                context,
+                                theme: _services.theme,
+                                update: _services.update,
+                              ),
+                        ),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: max(box.maxHeight, needed) * 0.35,
+                          ),
+                          child: SingleChildScrollView(
+                            child: UpdateBanner(update: _services.update),
+                          ),
+                        ),
+                        Expanded(child: _body(context)),
+                      ],
+                    ),
+              ),
             ),
+          );
+        },
       ),
     ),
     bottomNavigationBar: const PlayerBar(),
