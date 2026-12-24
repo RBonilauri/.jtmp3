@@ -12,11 +12,15 @@ class AppRelease {
     required this.build,
     required this.version,
     required this.apkUrl,
+    this.size = 0,
   });
 
   final int build;
   final String version;
   final Uri apkUrl;
+
+  /// Taille de l'APK en octets, 0 si inconnue.
+  final int size;
 }
 
 final _title = RegExp(r'(\d+\.\d+\.\d+) \(build (\d+)\)');
@@ -36,6 +40,10 @@ AppRelease parseLatestRelease(String source) {
           build: int.parse(match[2]!),
           version: match[1]!,
           apkUrl: Uri.parse(url),
+          size: switch (asset['size']) {
+            final int size => size,
+            _ => 0,
+          },
         );
       }
     }

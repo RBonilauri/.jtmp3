@@ -7,7 +7,8 @@ abstract interface class UpdateSource {
   Future<String> latestReleaseJson();
 
   /// Télécharge l'APK puis ouvre l'installeur ; avancement de 0 à 1.
-  Future<void> downloadAndInstall(
+  /// Faux si Android demande d'abord d'autoriser l'installation.
+  Future<bool> downloadAndInstall(
     AppRelease release,
     ValueChanged<double> onProgress,
   );
@@ -85,21 +86,34 @@ class UpdateController extends ChangeNotifier {
     _dismissed = false;
     notifyListeners();
     try {
-      await _source.downloadAndInstall(release, (p) {
+      final opened = await _source.downloadAndInstall(release, (p) {
         // Un pas de 1 % suffit à l'affichage.
         if (p < 1 && p - progress < 0.01) return;
         progress = p;
         notifyListeners();
       });
-      message = "Confirme l'installation dans la fenêtre d'Android.";
-      await _source.leaveForInstaller();
+      if (opened) {
+        message = "Confirme l'installation dans la fenêtre d'Android.";
+        await _source.leaveForInstaller();
+      } else {
+        failed = true;
+        message =
+            "Active l'autorisation d'installer dans les réglages ouverts, "
+            'puis reviens et touche Réessayer.';
+      }
     } catch (e) {
       debugPrint('Mise à jour : $e');
       failed = true;
-      message = "La mise à jour n'a pas abouti.";
+      message = "La mise à jour n'a pas abouti : ${_reason(e)}";
     }
     downloading = false;
     notifyListeners();
+  }
+
+  /// Raison courte, pour pouvoir la signaler.
+  String _reason(Object e) {
+    final text = '$e'.replaceAll('\n', ' ');
+    return text.length > 120 ? '${text.substring(0, 120)}…' : text;
   }
 
   Future<void> openInBrowser() async {

@@ -65,6 +65,14 @@ public class MainActivity extends AudioServiceActivity {
                         case "artwork":
                             loadArtwork(call, result);
                             break;
+                        case "apkPath":
+                            File apk = ApkProvider.file(this);
+                            apk.getParentFile().mkdirs();
+                            result.success(apk.getPath());
+                            break;
+                        case "installApk":
+                            installApk(result);
+                            break;
                         case "closeTask":
                             // L'installeur a sa propre tâche : sans cela,
                             // l'ancienne fiche resterait dans les applis
@@ -76,6 +84,27 @@ public class MainActivity extends AudioServiceActivity {
                             result.notImplemented();
                     }
                 });
+    }
+
+    /** Ouvre l'installeur, ou le réglage qui l'autorise s'il manque. */
+    private void installApk(MethodChannel.Result result) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                startActivity(new Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.fromParts("package", getPackageName(), null)));
+                result.success(false);
+                return;
+            }
+            startActivity(new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(
+                            ApkProvider.uri(this), "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            result.success(true);
+        } catch (RuntimeException e) {
+            result.error("install", String.valueOf(e), null);
+        }
     }
 
     private static String permission() {

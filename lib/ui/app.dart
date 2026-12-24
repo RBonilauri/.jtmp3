@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'home_screen.dart';
@@ -20,9 +21,29 @@ class JtMp3App extends StatelessWidget {
             theme: _theme(_light),
             darkTheme: _theme(_dark),
             themeMode: mode,
+            builder:
+                (context, page) => AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: _bars(Theme.of(context).brightness),
+                  child: page!,
+                ),
             home: const HomeScreen(),
           ),
     ),
+  );
+}
+
+/// Barres du téléphone : fond de l'app, icônes lisibles, pas de voile gris.
+SystemUiOverlayStyle _bars(Brightness brightness) {
+  final icons =
+      brightness == Brightness.light ? Brightness.dark : Brightness.light;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: icons,
+    statusBarBrightness: brightness,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: icons,
+    systemNavigationBarContrastEnforced: false,
   );
 }
 
@@ -59,6 +80,7 @@ const _dark = ColorScheme(
 ThemeData _theme(ColorScheme scheme) => ThemeData(
   colorScheme: scheme,
   scaffoldBackgroundColor: scheme.surface,
+  appBarTheme: AppBarTheme(systemOverlayStyle: _bars(scheme.brightness)),
   sliderTheme: SliderThemeData(inactiveTrackColor: scheme.outlineVariant),
   bottomSheetTheme: BottomSheetThemeData(backgroundColor: scheme.surface),
   snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),

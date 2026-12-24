@@ -15,7 +15,11 @@ PERMISSIONS = '''    <uses-permission android:name="android.permission.READ_MEDI
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
 '''
-SERVICES = '''        <service android:name="com.ryanheise.audioservice.AudioService"
+SERVICES = '''        <provider android:name=".ApkProvider"
+            android:authorities="${applicationId}.apk"
+            android:exported="false"
+            android:grantUriPermissions="true"/>
+        <service android:name="com.ryanheise.audioservice.AudioService"
             android:foregroundServiceType="mediaPlayback"
             android:exported="true">
             <intent-filter>

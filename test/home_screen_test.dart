@@ -32,6 +32,7 @@ class FakeUpdates implements UpdateSource {
   int? latest;
   bool failInstall;
   bool left = false;
+  bool canInstall = true;
   Uri? opened;
   void Function(double)? report;
   Completer<void>? pending;
@@ -39,13 +40,14 @@ class FakeUpdates implements UpdateSource {
   Future<String> latestReleaseJson() async =>
       latest == null ? throw Exception('hors ligne') : releaseJson(latest!);
   @override
-  Future<void> downloadAndInstall(
+  Future<bool> downloadAndInstall(
     AppRelease release,
     ValueChanged<double> onProgress,
   ) async {
     report = onProgress;
     if (failInstall) throw Exception('coupure');
     await pending?.future;
+    return canInstall;
   }
 
   @override
@@ -202,10 +204,7 @@ Future<FakePlayback> pump(
   return playback;
 }
 
-/// L'onglet peut être hors de l'écran avec la police large des tests.
 Future<void> openPlaylists(WidgetTester tester) async {
-  await tester.ensureVisible(find.text('Playlists'));
-  await tester.pumpAndSettle();
   await tester.tap(find.text('Playlists'));
 }
 
@@ -704,6 +703,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('7 morceaux'), findsNothing);
     expect(find.byTooltip('Options'), findsOneWidget);
+  });
+
+  testWidgets('autorisation d’installer manquante : on reste dans l’app', (
+    tester,
+  ) async {
+    final updates = FakeUpdates(latest: 6)..canInstall = false;
+    await pump(tester, updates: updates);
+    await tester.tap(find.text('Mettre à jour'));
+    await tester.pumpAndSettle();
+    expect(updates.left, isFalse);
+    expect(find.textContaining("Active l'autorisation"), findsOneWidget);
+    updates.canInstall = true;
+    await tester.ensureVisible(find.text('Réessayer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Réessayer'));
+    await tester.pumpAndSettle();
+    expect(updates.left, isTrue);
+  });
+
+  testWidgets('la liste et la barre A-Z évitent les boutons du téléphone', (
+    tester,
+  ) async {
+    tester.view.padding = const FakeViewPadding(bottom: 144);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 144);
+    await pump(tester);
+    final limit = 2576 / 3 - 48;
+    expect(
+      tester.getRect(find.byKey(const Key('alphabet-bar'))).bottom,
+      lessThanOrEqualTo(limit),
+    );
+    expect(
+      tester.getRect(find.byType(ListView)).bottom,
+      lessThanOrEqualTo(limit + 0.1),
+    );
+  });
+
+  testWidgets('les options se cachent en descendant et reviennent', (
+    tester,
+  ) async {
+    await pump(tester);
+    double top() => tester.getTopLeft(find.byType(ListView)).dy;
+    final open = top();
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(top(), lessThan(open - 60));
+    await tester.drag(find.byType(ListView), const Offset(0, 60));
+    await tester.pumpAndSettle();
+    expect(top(), open);
+
+    // Cachées, puis recherche : elles reviennent avec le haut de la liste.
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'nora');
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(top(), open);
   });
 
   test('Release sans APK ou sans numéro refusée', () {

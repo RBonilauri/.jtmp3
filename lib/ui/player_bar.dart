@@ -17,7 +17,16 @@ class PlayerBar extends StatelessWidget {
       listenable: playback,
       builder: (context, _) {
         final song = playback.current;
-        if (song == null) return const SizedBox.shrink();
+        if (song == null) {
+          // Laisse libre la place des boutons du téléphone.
+          return ColoredBox(
+            color: scheme.surface,
+            child: SizedBox(
+              width: double.infinity,
+              height: MediaQuery.paddingOf(context).bottom,
+            ),
+          );
+        }
         return Material(
           color: scheme.surfaceContainerHigh,
           child: SafeArea(

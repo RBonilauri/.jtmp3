@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/app_release.dart';
@@ -27,14 +26,37 @@ class GitHubUpdateSource implements UpdateSource {
   }
 
   @override
-  Future<void> downloadAndInstall(
+  Future<bool> downloadAndInstall(
     AppRelease release,
     ValueChanged<double> onProgress,
   ) async {
+    final path = await _channel.invokeMethod<String>('apkPath');
+    final apk = File(path!);
+    final version = File('$path.version');
+    // Déjà téléchargé : l'autorisation d'installer manquait la première fois.
+    final ready =
+        release.size > 0 &&
+        apk.existsSync() &&
+        apk.lengthSync() == release.size &&
+        version.existsSync() &&
+        version.readAsStringSync() == '${release.build}';
+    if (!ready) {
+      if (version.existsSync()) version.deleteSync();
+      await _download(release.apkUrl, apk, onProgress);
+      version.writeAsStringSync('${release.build}');
+    }
+    onProgress(1);
+    return await _channel.invokeMethod<bool>('installApk') ?? false;
+  }
+
+  Future<void> _download(
+    Uri url,
+    File file,
+    ValueChanged<double> onProgress,
+  ) async {
     final client = http.Client();
-    final file = File('${Directory.systemTemp.path}/jtmp3-update.apk');
     try {
-      final response = await client.send(http.Request('GET', release.apkUrl));
+      final response = await client.send(http.Request('GET', url));
       if (response.statusCode != 200) {
         throw HttpException('HTTP ${response.statusCode}');
       }
@@ -58,13 +80,6 @@ class GitHubUpdateSource implements UpdateSource {
       }
     } finally {
       client.close();
-    }
-    final result = await OpenFilex.open(
-      file.path,
-      type: 'application/vnd.android.package-archive',
-    );
-    if (result.type != ResultType.done) {
-      throw StateError('installeur : ${result.message}');
     }
   }
 

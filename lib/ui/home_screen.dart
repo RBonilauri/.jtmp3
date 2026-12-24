@@ -6,6 +6,7 @@ import '../core/library_index.dart';
 import '../core/song.dart';
 import '../core/song_group.dart';
 import '../data/library_controller.dart';
+import 'collapsible.dart';
 import 'collection_screen.dart';
 import 'group_tile.dart';
 import 'indexed_list.dart';
@@ -36,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final _search = TextEditingController();
   final _selection = Selection();
+  final _options = HideOnScroll();
   late final Services _services = Services.of(context);
   late final AppLifecycleListener _lifecycle;
 
@@ -57,6 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _lifecycle.dispose();
     _search.dispose();
     _selection.dispose();
+    _options.dispose();
     super.dispose();
   }
 
@@ -200,89 +203,100 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
             child: _SearchField(library: _library, search: _search),
           ),
-          // Reste en place pendant une sélection : la liste ne bouge pas.
-          IgnorePointer(
-            ignoring: _selection.active,
-            child: Opacity(
-              opacity: _selection.active ? 0.4 : 1,
-              child: TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.center,
-                labelPadding: const EdgeInsets.symmetric(horizontal: 10),
-                labelStyle: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+          Collapsible(
+            shown: _options,
+            child: IgnorePointer(
+              ignoring: _selection.active,
+              child: Opacity(
+                opacity: _selection.active ? 0.4 : 1,
+                child: TabBar(
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  labelStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  labelColor: scheme.primary,
+                  unselectedLabelColor: scheme.onSurfaceVariant,
+                  dividerColor: scheme.outlineVariant,
+                  tabs: [
+                    // Les cinq onglets tiennent, quelle que soit la police.
+                    for (final t in _tabs)
+                      Tab(height: 38, child: FittedBox(child: Text(t))),
+                  ],
                 ),
-                labelColor: scheme.primary,
-                unselectedLabelColor: scheme.onSurfaceVariant,
-                dividerColor: scheme.outlineVariant,
-                tabs: [for (final t in _tabs) Tab(text: t)],
               ),
             ),
           ),
           Expanded(
-            child: TabBarView(
-              physics:
-                  _selection.active
-                      ? const NeverScrollableScrollPhysics()
-                      : null,
-              children: [
-                _Page<Song>(
-                  library: _library,
-                  items: _library.visible,
-                  extent: SongTile.extentOf(context),
-                  letterOf: (s) => letterOf(s.title),
-                  onClear: _clearSearch,
-                  itemBuilder: _song,
-                ),
-                _Page<SongGroup>(
-                  library: _library,
-                  items: _library.artists,
-                  extent: GroupTile.extentOf(context),
-                  letterOf: (g) => g.letter,
-                  onClear: _clearSearch,
-                  itemBuilder:
-                      (context, g) => GroupTile(
-                        title: g.title,
-                        subtitle: songCount(g.songs.length),
-                        cover: g.songs.first,
-                        round: true,
-                        onTap: () => openGroup(context, g),
-                      ),
-                ),
-                _Page<SongGroup>(
-                  library: _library,
-                  items: _library.albums,
-                  extent: GroupTile.extentOf(context),
-                  letterOf: (g) => g.letter,
-                  onClear: _clearSearch,
-                  itemBuilder:
-                      (context, g) => GroupTile(
-                        title: g.title,
-                        subtitle: [
-                          if (g.subtitle.isNotEmpty) g.subtitle,
-                          songCount(g.songs.length),
-                        ].join(' · '),
-                        cover: g.songs.first,
-                        onTap: () => openGroup(context, g),
-                      ),
-                ),
-                _Page<SongGroup>(
-                  library: _library,
-                  items: _library.genres,
-                  extent: GroupTile.extentOf(context),
-                  letterOf: (g) => g.letter,
-                  onClear: _clearSearch,
-                  itemBuilder:
-                      (context, g) => GroupTile(
-                        title: g.title,
-                        subtitle: songCount(g.songs.length),
-                        cover: g.songs.first,
-                        onTap: () => openGroup(context, g),
-                      ),
-                ),
-                _Playlists(query: _library.query),
-              ],
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _options.onScroll,
+              child: TabBarView(
+                physics:
+                    _selection.active
+                        ? const NeverScrollableScrollPhysics()
+                        : null,
+                children: [
+                  _Page<Song>(
+                    library: _library,
+                    options: _options,
+                    items: _library.visible,
+                    extent: SongTile.extentOf(context),
+                    letterOf: (s) => letterOf(s.title),
+                    onClear: _clearSearch,
+                    itemBuilder: _song,
+                  ),
+                  _Page<SongGroup>(
+                    library: _library,
+                    options: _options,
+                    items: _library.artists,
+                    extent: GroupTile.extentOf(context),
+                    letterOf: (g) => g.letter,
+                    onClear: _clearSearch,
+                    itemBuilder:
+                        (context, g) => GroupTile(
+                          title: g.title,
+                          subtitle: songCount(g.songs.length),
+                          cover: g.songs.first,
+                          round: true,
+                          onTap: () => openGroup(context, g),
+                        ),
+                  ),
+                  _Page<SongGroup>(
+                    library: _library,
+                    options: _options,
+                    items: _library.albums,
+                    extent: GroupTile.extentOf(context),
+                    letterOf: (g) => g.letter,
+                    onClear: _clearSearch,
+                    itemBuilder:
+                        (context, g) => GroupTile(
+                          title: g.title,
+                          subtitle: [
+                            if (g.subtitle.isNotEmpty) g.subtitle,
+                            songCount(g.songs.length),
+                          ].join(' · '),
+                          cover: g.songs.first,
+                          onTap: () => openGroup(context, g),
+                        ),
+                  ),
+                  _Page<SongGroup>(
+                    library: _library,
+                    options: _options,
+                    items: _library.genres,
+                    extent: GroupTile.extentOf(context),
+                    letterOf: (g) => g.letter,
+                    onClear: _clearSearch,
+                    itemBuilder:
+                        (context, g) => GroupTile(
+                          title: g.title,
+                          subtitle: songCount(g.songs.length),
+                          cover: g.songs.first,
+                          onTap: () => openGroup(context, g),
+                        ),
+                  ),
+                  _Playlists(query: _library.query),
+                ],
+              ),
             ),
           ),
         ],
@@ -325,6 +339,7 @@ class _HomeScreenState extends State<HomeScreen> {
 class _Page<T> extends StatelessWidget {
   const _Page({
     required this.library,
+    required this.options,
     required this.items,
     required this.extent,
     required this.letterOf,
@@ -333,6 +348,7 @@ class _Page<T> extends StatelessWidget {
   });
 
   final LibraryController library;
+  final HideOnScroll options;
   final List<T> items;
   final double extent;
   final String Function(T) letterOf;
@@ -345,9 +361,12 @@ class _Page<T> extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-          child: _SortChips(library: library),
+        Collapsible(
+          shown: options,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 2),
+            child: _SortChips(library: library),
+          ),
         ),
         Expanded(
           child:
@@ -536,8 +555,11 @@ class _SortChips extends StatelessWidget {
             label: Text(label),
             selected: library.sort == mode,
             showCheckmark: false,
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             selectedColor: scheme.secondary,
             labelStyle: TextStyle(
+              fontSize: 13,
               color:
                   library.sort == mode ? scheme.onSecondary : scheme.onSurface,
             ),
