@@ -67,6 +67,7 @@ class _VisualizerState extends State<_Visualizer>
   late final _sound = _services.sound;
   late final _setting = _services.visualizer;
   late final Ticker _ticker;
+  late final AppLifecycleListener _lifecycle;
   final _frame = ValueNotifier(0);
   late final Listenable _repaint = Listenable.merge([
     _frame,
@@ -88,6 +89,7 @@ class _VisualizerState extends State<_Visualizer>
     _playback.addListener(_onPlayback);
     // Reculer pendant une pause demande aussi une autre partie du morceau.
     _playback.position.addListener(_follow);
+    _lifecycle = AppLifecycleListener(onResume: _follow);
     _setting.addListener(_name);
     _services.covers.addListener(_loadColors);
     _loadColors();
@@ -112,6 +114,7 @@ class _VisualizerState extends State<_Visualizer>
     _setting.removeListener(_name);
     _services.covers.removeListener(_loadColors);
     _nameTimer?.cancel();
+    _lifecycle.dispose();
     _ticker.dispose();
     _frame.dispose();
     _sound.stop();
@@ -119,6 +122,12 @@ class _VisualizerState extends State<_Visualizer>
   }
 
   void _follow() {
+    // Écran éteint ou app cachée : rien à dessiner, donc rien à analyser.
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      return;
+    }
     final song = _playback.current;
     if (song != null) _sound.follow(song, _playback.now);
   }
