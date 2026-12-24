@@ -1,12 +1,20 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jtmp3/core/play_order.dart';
 import 'package:jtmp3/core/song.dart';
 import 'package:jtmp3/data/audio_playback.dart';
 import 'package:jtmp3/data/cover_store.dart';
+import 'package:jtmp3/data/home_widget.dart';
+import 'package:jtmp3/data/last_session.dart';
+import 'package:jtmp3/data/library_controller.dart';
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support_natif.dart';
+import 'support_tags.dart';
 
 /// Lecteur Android simulé : tient sa propre liste, comme ExoPlayer, et
 /// annonce l'index en décalé après chaque modification.
@@ -357,6 +365,83 @@ void main() {
     await settle();
     expect(playback.current!.title, 'a');
     expect(playback.playing, isTrue);
+  });
+
+  test('widget : app fermée, la lecture reprend où elle en était', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final dir = Directory.systemTemp.createTempSync('jtmp3');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    LibraryController library(List<Song> list) =>
+        LibraryController(FakePhone(list), prefs);
+
+    await LastSession(
+      FakeNatif(dir: dir.path),
+      playback,
+      library(songs),
+    ).start();
+    expect(playback.queue, isEmpty);
+    await playback.playFrom(songs, 1);
+    await playback.playNext(songs[5]);
+    await playback.next();
+    await playback.seek(const Duration(seconds: 50));
+    await Future<void>.delayed(const Duration(milliseconds: 1000));
+    await playback.pause();
+    await settle();
+
+    // Nouveau démarrage, provoqué par le bouton lecture du widget.
+    handler = MusicHandler();
+    playback = AudioPlayback(handler, NoCovers());
+    final natif = FakeNatif(dir: dir.path, waiting: 'toggle');
+    final after = library([
+      for (final s in songs)
+        if (s.id != 'd') s,
+    ]);
+    await LastSession(natif, playback, after).start();
+    expect(order(), 'abfcdef');
+    expect(playback.playing, isFalse);
+    await HomeWidget(natif, playback, NoCovers()).start();
+    await settle();
+    expect(playback.current!.title, 'f');
+    expect(playback.playing, isTrue);
+    expect(platform.player.startedAt.inSeconds, inInclusiveRange(50, 52));
+    expect(natif.shown.last, ('f', '', true));
+
+    // La bibliothèque arrive ensuite : le morceau supprimé est oublié.
+    await after.load();
+    await settle();
+    expect(order(), 'abfcef');
+    expect(playback.current!.title, 'f');
+
+    natif.press!('next');
+    await settle();
+    expect(playback.current!.title, 'c');
+    natif.press!('previous');
+    await settle();
+    expect(playback.current!.title, 'f');
+    natif.press!('toggle');
+    await settle();
+    expect(playback.playing, isFalse);
+    expect(natif.shown.last, ('f', '', false));
+  });
+
+  test('session abîmée : on démarre sans planter', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final dir = Directory.systemTemp.createTempSync('jtmp3');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    Directory('${dir.path}/session').createSync();
+    File('${dir.path}/session/file.json').writeAsStringSync('[{');
+    File('${dir.path}/session/place.json').writeAsStringSync('{}');
+    await LastSession(
+      FakeNatif(dir: dir.path),
+      playback,
+      LibraryController(FakePhone(songs), prefs),
+    ).start();
+    expect(playback.queue, isEmpty);
+    await playback.playFrom(songs, 0);
+    await settle();
+    expect(playback.current!.title, 'a');
   });
 
   test('« Lire ensuite » sans rien en cours lance le morceau', () async {

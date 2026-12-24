@@ -4,6 +4,7 @@ import '../data/theme_setting.dart';
 import '../data/update_controller.dart';
 import 'history_screen.dart';
 import 'services.dart';
+import 'song_actions.dart';
 import 'trash_screen.dart';
 
 Future<void> showSettings(
@@ -66,6 +67,26 @@ class SettingsSheet extends StatelessWidget {
                     selected: {mode},
                     onSelectionChanged: (s) => theme.choose(s.first),
                   ),
+            ),
+            const SizedBox(height: 28),
+            const Text("Écran d'accueil", style: section),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Ajouter le widget'),
+              subtitle: const Text('Morceau en cours et commandes'),
+              trailing: const Icon(Icons.add),
+              onTap: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final widget = Services.of(context).widget;
+                Navigator.of(context).pop();
+                if (!await widget.pin()) {
+                  say(
+                    messenger,
+                    "Appuie longuement sur l'écran d'accueil, puis Widgets, "
+                    'et cherche .jtmp3.',
+                  );
+                }
+              },
             ),
             const SizedBox(height: 28),
             const Text('Mes fichiers MP3', style: section),

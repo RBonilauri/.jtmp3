@@ -11,6 +11,7 @@ import 'package:jtmp3/core/app_release.dart';
 import 'package:jtmp3/core/play_order.dart';
 import 'package:jtmp3/core/song.dart';
 import 'package:jtmp3/data/cover_store.dart';
+import 'package:jtmp3/data/home_widget.dart';
 import 'package:jtmp3/data/library_controller.dart';
 import 'package:jtmp3/data/playback.dart';
 import 'package:jtmp3/data/playlist_controller.dart';
@@ -22,6 +23,7 @@ import 'package:jtmp3/ui/app.dart';
 import 'package:jtmp3/ui/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support_natif.dart';
 import 'support_tags.dart';
 
 String releaseJson(int build, [String version = '1.2.0']) =>
@@ -83,6 +85,11 @@ class FakePlayback extends Playback {
     queue = [for (final s in songs) QueueItem(s)];
     this.index = index;
     playing = true;
+  });
+  @override
+  Future<void> restore(List<Song> songs, int index, Duration at) => _set(() {
+    queue = [for (final s in songs) QueueItem(s)];
+    this.index = index;
   });
   @override
   Future<void> toggle() => _set(() => playing = !playing);
@@ -172,6 +179,7 @@ Future<FakePlayback> pump(
   WidgetTester tester, {
   FakePhone? source,
   FakeUpdates? updates,
+  FakeNatif? natif,
   Brightness brightness = Brightness.dark,
   double textScale = 1,
 }) async {
@@ -197,6 +205,7 @@ Future<FakePlayback> pump(
           playback: playback,
           covers: FakeCovers(),
           trash: Trash(phone, phone, library, playback),
+          widget: HomeWidget(natif ?? FakeNatif(), playback, FakeCovers()),
           theme: ThemeSetting(prefs),
           update: UpdateController(
             updates ?? FakeUpdates(),
@@ -894,6 +903,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Corbeille vide'), findsOneWidget);
     expect(phone.seen.length, songs.length);
+  });
+
+  testWidgets('ajout du widget, ou marche à suivre', (tester) async {
+    final natif = FakeNatif()..canPin = false;
+    await pump(tester, natif: natif);
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ajouter le widget'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter le widget'));
+    await tester.pumpAndSettle();
+    expect(natif.pins, 1);
+    expect(find.textContaining('puis Widgets'), findsOneWidget);
   });
 
   test('Release sans APK ou sans numéro refusée', () {

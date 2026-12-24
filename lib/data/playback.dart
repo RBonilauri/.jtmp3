@@ -22,6 +22,10 @@ abstract class Playback extends ChangeNotifier {
 
   Future<void> playFrom(List<Song> songs, int index);
   Future<void> toggle();
+
+  /// Remet une liste en place sans la lancer. Sans effet si une autre a déjà
+  /// été choisie.
+  Future<void> restore(List<Song> songs, int index, Duration position);
   Future<void> next();
 
   /// Revient au début, ou au morceau d'avant dans les 5 premières secondes.

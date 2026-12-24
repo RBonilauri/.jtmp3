@@ -5,8 +5,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'data/audio_playback.dart';
 import 'data/cover_store.dart';
 import 'data/github_update_source.dart';
+import 'data/home_widget.dart';
+import 'data/last_session.dart';
 import 'data/library_controller.dart';
 import 'data/music_source.dart';
+import 'data/natif.dart';
 import 'data/playlist_controller.dart';
 import 'data/tag_editor.dart';
 import 'data/tag_files.dart';
@@ -34,6 +37,10 @@ Future<void> main() async {
   final covers = AndroidCoverStore(prefs);
   final playlists = PlaylistController(prefs, library);
   final playback = AudioPlayback(handler, covers);
+  final natif = AndroidNatif();
+  final widget = HomeWidget(natif, playback, covers);
+  // La liste d'abord : un bouton du widget peut attendre de la relancer.
+  LastSession(natif, playback, library).start().then((_) => widget.start());
   runApp(
     JtMp3App(
       services: Services(
@@ -43,6 +50,7 @@ Future<void> main() async {
         editor: TagEditor(files, library, playlists, playback, prefs),
         covers: covers,
         trash: Trash(source, files, library, playback),
+        widget: widget,
         theme: ThemeSetting(prefs),
         update: UpdateController(GitHubUpdateSource()),
       ),

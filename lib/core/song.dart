@@ -73,4 +73,30 @@ class Song {
       duration: Duration(milliseconds: (map['duration'] as num?)?.toInt() ?? 0),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'artist': artist,
+    'album': album,
+    'albumId': albumId,
+    'uri': uri,
+    'added': addedAt.millisecondsSinceEpoch,
+    'ms': duration.inMilliseconds,
+    'modified': modified,
+    'fileName': fileName,
+  };
+
+  factory Song.fromJson(Map<String, dynamic> j) => Song(
+    id: j['id'] as String,
+    title: j['title'] as String,
+    artist: j['artist'] as String,
+    album: j['album'] as String,
+    albumId: j['albumId'] as String,
+    uri: j['uri'] as String,
+    addedAt: DateTime.fromMillisecondsSinceEpoch(j['added'] as int),
+    duration: Duration(milliseconds: j['ms'] as int),
+    modified: j['modified'] as int,
+    fileName: j['fileName'] as String,
+  );
 }

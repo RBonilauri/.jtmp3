@@ -82,6 +82,7 @@ jobs:
           "$AAPT2" dump xmltree --file AndroidManifest.xml "$APK" > manifest.txt
           grep -q 'com.ryanheise.audioservice.AudioService"' manifest.txt
           grep -q 'fr.pickles.jtmp3.ApkProvider"' manifest.txt
+          grep -q 'fr.pickles.jtmp3.natif.PlayerWidget"' manifest.txt
           grep -A12 'MainActivity"' manifest.txt | grep -q 'launchMode(0x0101001d)=2'
           "$AAPT2" dump resources "$APK" > resources.txt
           grep -q 'drawable/ic_notification' resources.txt

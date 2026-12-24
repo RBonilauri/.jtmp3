@@ -1,0 +1,19 @@
+name: jtmp3_natif
+description: Widget et pochettes de .jtmp3, utilisables même sans écran ouvert.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.7.0
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: fr.pickles.jtmp3.natif
+        pluginClass: NatifPlugin

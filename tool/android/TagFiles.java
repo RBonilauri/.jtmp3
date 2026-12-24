@@ -33,6 +33,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import fr.pickles.jtmp3.natif.Covers;
 import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
@@ -339,7 +340,7 @@ final class TagFiles {
             for (int n; (n = in.read(buffer)) > 0; ) all.write(buffer, 0, n);
             data = all.toByteArray();
         }
-        Bitmap square = MainActivity.square(data, 1080);
+        Bitmap square = Covers.square(data, 1080);
         if (square == null) throw new IOException("image illisible");
         File file = new File(new File(activity.getFilesDir(), "pochettes"), UUID.randomUUID() + ".jpg");
         file.getParentFile().mkdirs();

@@ -7,6 +7,8 @@ environment:
   sdk: ^3.7.0
 
 dependencies:
+  jtmp3_natif:
+    path: packages/jtmp3_natif
   audio_service: ^0.18.19
   audio_session: ^0.2.4
   flutter:

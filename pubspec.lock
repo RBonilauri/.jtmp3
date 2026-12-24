@@ -245,6 +245,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.2"
+  jtmp3_natif:
+    dependency: "direct main"
+    description:
+      path: "packages/jtmp3_natif"
+      relative: true
+    source: path
+    version: "0.1.0"
   just_audio:
     dependency: "direct main"
     description:

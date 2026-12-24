@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name="fr.pickles.jtmp3.natif.PlayerWidget"
+            android:exported="false"
+            android:label="Lecteur .jtmp3">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/player_widget"/>
+        </receiver>
+    </application>
+</manifest>

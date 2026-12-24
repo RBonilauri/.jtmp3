@@ -271,6 +271,29 @@ class AudioPlayback extends Playback {
     unawaited(play());
   });
 
+  @override
+  Future<void> restore(List<Song> songs, int index, Duration position) =>
+      _serial(() async {
+        await _configured;
+        if (queue.isNotEmpty || songs.isEmpty) return;
+        final items = [for (final s in songs) QueueItem(s)];
+        _original = items;
+        try {
+          await _player.setAudioSources(
+            [for (final i in items) _audio(i)],
+            initialIndex: index,
+            initialPosition: position,
+          );
+        } on PlayerInterruptedException {
+          return;
+        } on PlayerException catch (e) {
+          // Fichier disparu : repartir d'une liste vide.
+          debugPrint('Dernière session : $e');
+          _original = const [];
+          await _player.clearAudioSources();
+        }
+      });
+
   Future<void> play() async {
     if (_player.processingState == ProcessingState.completed) {
       await _player.seek(Duration.zero, index: 0);

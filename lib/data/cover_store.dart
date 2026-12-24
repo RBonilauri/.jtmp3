@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/song.dart';
+import 'natif.dart';
 
 /// Pochettes contenues dans les MP3.
 ///
@@ -31,7 +32,6 @@ class AndroidCoverStore extends CoverStore {
   final SharedPreferences _prefs;
   final _chosen = <String, String>{};
 
-  static const _channel = MethodChannel('fr.pickles.jtmp3/library');
   final _paths = <String, Future<String?>>{};
 
   @override
@@ -60,7 +60,7 @@ class AndroidCoverStore extends CoverStore {
 
   Future<String?> _load(Song song, bool large) async {
     try {
-      return await _channel.invokeMethod<String>('artwork', {
+      return await AndroidNatif.channel.invokeMethod<String>('artwork', {
         'id': song.id,
         'modified': '${song.modified}',
         'size': large ? 1080 : 192,
