@@ -2,21 +2,40 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/library_controller.dart';
 import '../data/playback.dart';
+import '../data/theme_setting.dart';
+import '../data/update_controller.dart';
 import 'home_screen.dart';
 
 class JtMp3App extends StatelessWidget {
-  const JtMp3App({super.key, required this.library, required this.playback});
+  const JtMp3App({
+    super.key,
+    required this.library,
+    required this.playback,
+    required this.theme,
+    required this.update,
+  });
 
   final LibraryController library;
   final Playback playback;
+  final ThemeSetting theme;
+  final UpdateController update;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: '.jtmp3',
-        debugShowCheckedModeBanner: false,
-        theme: _theme(_light),
-        darkTheme: _theme(_dark),
-        home: HomeScreen(library: library, playback: playback),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: theme,
+        builder: (context, mode, _) => MaterialApp(
+          title: '.jtmp3',
+          debugShowCheckedModeBanner: false,
+          theme: _theme(_light),
+          darkTheme: _theme(_dark),
+          themeMode: mode,
+          home: HomeScreen(
+            library: library,
+            playback: playback,
+            theme: theme,
+            update: update,
+          ),
+        ),
       );
 }
 
@@ -53,6 +72,7 @@ const _dark = ColorScheme(
 ThemeData _theme(ColorScheme scheme) => ThemeData(
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
+      bottomSheetTheme: BottomSheetThemeData(backgroundColor: scheme.surface),
       snackBarTheme:
           const SnackBarThemeData(behavior: SnackBarBehavior.floating),
     );

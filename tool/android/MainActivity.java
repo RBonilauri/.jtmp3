@@ -48,6 +48,13 @@ public class MainActivity extends AudioServiceActivity {
                         case "songs":
                             loadSongs(result);
                             break;
+                        case "closeTask":
+                            // L'installeur a sa propre tâche : sans cela,
+                            // l'ancienne fiche resterait dans les applis
+                            // récentes après la mise à jour.
+                            result.success(null);
+                            finishAndRemoveTask();
+                            break;
                         default:
                             result.notImplemented();
                     }

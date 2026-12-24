@@ -8,6 +8,8 @@ MAIN = ROOT / 'android/app/src/main'
 
 PERMISSIONS = '''    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
@@ -38,6 +40,8 @@ xml = manifest.read_text(encoding='utf-8')
 xml = replace_once(xml, 'android:label="jtmp3"', 'android:label=".jtmp3"')
 xml = replace_once(xml, '    <application\n', PERMISSIONS + '    <application\n')
 xml = replace_once(xml, '    </application>', SERVICES + '    </application>')
+# Une seule fiche dans les applis récentes, même ouverte depuis l'installeur.
+xml = replace_once(xml, 'android:launchMode="singleTop"', 'android:launchMode="singleTask"')
 manifest.write_text(xml, encoding='utf-8')
 
 for kt in MAIN.rglob('MainActivity.kt'):

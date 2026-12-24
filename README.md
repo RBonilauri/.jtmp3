@@ -7,4 +7,11 @@ App Android (Flutter) qui lit les MP3 du dossier Music du téléphone : tri alph
 - `lib/ui/` : écran
 - `tool/android/`, `tool/configure_android.py` : partie Android, appliquée par la CI après `flutter create`
 
-La CI compile l'APK : onglet Actions, artefact `jtmp3-apk`. Sans les secrets `ANDROID_KEYSTORE_*` (les mêmes noms que pour ivHelper), l'APK est signé avec une clé de débogage : il faut alors désinstaller l'app avant chaque mise à jour.
+## Livrer une version
+
+Monter le numéro dans `VERSION`, puis envoyer sur `main`. La CI teste, compile et publie une Release avec `jtmp3.apk`. L'app la détecte et propose « Mettre à jour ».
+
+Deux conditions :
+
+- les secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` et `ANDROID_KEY_PASSWORD` : sans eux, aucune Release n'est publiée ;
+- un dépôt public : l'app consulte les Releases sans compte.

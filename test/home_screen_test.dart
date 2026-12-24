@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -6,10 +7,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:jtmp3/core/app_release.dart';
 import 'package:jtmp3/core/song.dart';
 import 'package:jtmp3/data/library_controller.dart';
 import 'package:jtmp3/data/music_source.dart';
 import 'package:jtmp3/data/playback.dart';
+import 'package:jtmp3/data/theme_setting.dart';
+import 'package:jtmp3/data/update_controller.dart';
 import 'package:jtmp3/ui/app.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -26,6 +30,37 @@ class FakeSource implements MusicSource {
   Future<void> openSettings() async {}
   @override
   Future<List<Song>> songs() async => list;
+}
+
+String releaseJson(int build, [String version = '1.2.0']) =>
+    '{"name":".jtmp3 $version (build $build)","assets":[{"name":"jtmp3.apk",'
+    '"browser_download_url":"https://example.com/jtmp3.apk"}]}';
+
+class FakeUpdates implements UpdateSource {
+  FakeUpdates({this.latest = 5, this.failInstall = false});
+  int? latest;
+  bool failInstall;
+  bool left = false;
+  Uri? opened;
+  void Function(double)? report;
+  Completer<void>? pending;
+  @override
+  Future<String> latestReleaseJson() async =>
+      latest == null ? throw Exception('hors ligne') : releaseJson(latest!);
+  @override
+  Future<void> downloadAndInstall(
+    AppRelease release,
+    ValueChanged<double> onProgress,
+  ) async {
+    report = onProgress;
+    if (failInstall) throw Exception('coupure');
+    await pending?.future;
+  }
+
+  @override
+  Future<void> leaveForInstaller() async => left = true;
+  @override
+  Future<void> openInBrowser(Uri url) async => opened = url;
 }
 
 class FakePlayback extends Playback {
@@ -86,6 +121,7 @@ final songs = [
 Future<FakePlayback> pump(
   WidgetTester tester, {
   FakeSource? source,
+  FakeUpdates? updates,
   Brightness brightness = Brightness.dark,
   double textScale = 1,
 }) async {
@@ -103,6 +139,12 @@ Future<FakePlayback> pump(
       child: JtMp3App(
         library: LibraryController(source ?? FakeSource(songs), prefs),
         playback: playback,
+        theme: ThemeSetting(prefs),
+        update: UpdateController(
+          updates ?? FakeUpdates(),
+          build: 5,
+          version: '1.1.0',
+        ),
       ),
     ),
   );
@@ -240,5 +282,72 @@ void main() {
     await playback.playFrom(songs, 0);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mode nuit choisi dans les options et retenu', (tester) async {
+    await pump(tester, brightness: Brightness.light);
+    Brightness shown() =>
+        Theme.of(tester.element(find.byType(ListView))).brightness;
+    expect(shown(), Brightness.light);
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    expect(find.text("L'app est à jour."), findsOneWidget);
+    await tester.tap(find.text('Nuit'));
+    await tester.pumpAndSettle();
+    expect(shown(), Brightness.dark);
+    await shot(tester, 'options');
+    final prefs = await SharedPreferences.getInstance();
+    expect(ThemeSetting(prefs).value, ThemeMode.dark);
+  });
+
+  testWidgets('nouvelle version : bannière, avancement, installeur', (
+    tester,
+  ) async {
+    final updates = FakeUpdates(latest: 6)..pending = Completer();
+    await pump(tester, updates: updates);
+    expect(find.text('Version 1.2.0 disponible'), findsOneWidget);
+    await shot(tester, 'maj');
+    await tester.tap(find.text('Mettre à jour'));
+    await tester.pump();
+    updates.report!(0.42);
+    await tester.pump();
+    expect(find.text('Téléchargement : 42 %'), findsOneWidget);
+    await shot(tester, 'telechargement');
+    expect(updates.left, isFalse);
+    updates.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(updates.left, isTrue);
+  });
+
+  testWidgets('échec : navigateur proposé, app toujours là', (tester) async {
+    final updates = FakeUpdates(latest: 6, failInstall: true);
+    await pump(tester, updates: updates, textScale: 2);
+    await tester.tap(find.text('Mettre à jour'));
+    await tester.pumpAndSettle();
+    expect(updates.left, isFalse);
+    await tester.tap(find.text('Via le navigateur'));
+    expect(updates.opened, Uri.parse('https://example.com/jtmp3.apk'));
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Installer la version 1.2.0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hors ligne : pas de bannière, message dans les options', (
+    tester,
+  ) async {
+    await pump(tester, updates: FakeUpdates(latest: null));
+    expect(find.text('Mettre à jour'), findsNothing);
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Vérification impossible'), findsOneWidget);
+  });
+
+  test('Release sans APK ou sans numéro refusée', () {
+    expect(parseLatestRelease(releaseJson(7)).build, 7);
+    expect(
+      () => parseLatestRelease('{"name":"x (build 7)","assets":[]}'),
+      throwsFormatException,
+    );
   });
 }

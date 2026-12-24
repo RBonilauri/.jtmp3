@@ -3,15 +3,27 @@ import 'package:material_ui/material_ui.dart';
 import '../core/library_index.dart';
 import '../data/library_controller.dart';
 import '../data/playback.dart';
+import '../data/theme_setting.dart';
+import '../data/update_controller.dart';
 import 'alphabet_bar.dart';
 import 'player_bar.dart';
+import 'settings_sheet.dart';
 import 'song_tile.dart';
+import 'update_banner.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.library, required this.playback});
+  const HomeScreen({
+    super.key,
+    required this.library,
+    required this.playback,
+    required this.theme,
+    required this.update,
+  });
 
   final LibraryController library;
   final Playback playback;
+  final ThemeSetting theme;
+  final UpdateController update;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -27,9 +39,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _library.load();
+    _refresh();
     // Au retour dans l'app : nouveaux MP3, ou accès donné dans les réglages.
-    _lifecycle = AppLifecycleListener(onResume: _library.load);
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
     widget.playback.error.addListener(_showError);
   }
 
@@ -40,6 +52,11 @@ class _HomeScreenState extends State<HomeScreen> {
     _scroll.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+  void _refresh() {
+    _library.load();
+    widget.update.checkIfDue();
   }
 
   void _showError() {
@@ -60,32 +77,43 @@ class _HomeScreenState extends State<HomeScreen> {
           bottom: false,
           child: ListenableBuilder(
             listenable: _library,
-            builder: (context, _) => switch (_library.status) {
-              LibraryStatus.loading => const Center(
-                  child: CircularProgressIndicator(),
-                ),
-              LibraryStatus.needsPermission => _Message(
-                  title: 'Accès à ta musique',
-                  body: _library.refused
-                      ? "Android bloque l'accès. Dans les réglages, ouvre "
-                          'Autorisations, puis autorise la musique.'
-                      : "L'app a besoin de lire les fichiers audio du téléphone "
-                          'pour afficher ton dossier Music.',
-                  action: _library.refused
-                      ? 'Ouvrir les réglages'
-                      : "Autoriser l'accès",
-                  onAction: _library.refused
-                      ? _library.openSettings
-                      : _library.askPermission,
-                ),
-              LibraryStatus.failed => _Message(
-                  title: 'Lecture du dossier impossible',
-                  body: "Android n'a pas renvoyé la liste des fichiers.",
-                  action: 'Réessayer',
-                  onAction: _library.load,
-                ),
-              LibraryStatus.ready => _content(context),
-            },
+            builder: (context, _) => Column(children: [
+              _TopBar(
+                count: _library.status == LibraryStatus.ready
+                    ? _library.visible.length
+                    : null,
+                onSettings: () => showSettings(context,
+                    theme: widget.theme, update: widget.update),
+              ),
+              UpdateBanner(update: widget.update),
+              Expanded(
+                  child: switch (_library.status) {
+                LibraryStatus.loading => const Center(
+                    child: CircularProgressIndicator(),
+                  ),
+                LibraryStatus.needsPermission => _Message(
+                    title: 'Accès à ta musique',
+                    body: _library.refused
+                        ? "Android bloque l'accès. Dans les réglages, ouvre "
+                            'Autorisations, puis autorise la musique.'
+                        : "L'app a besoin de lire les fichiers audio du téléphone "
+                            'pour afficher ton dossier Music.',
+                    action: _library.refused
+                        ? 'Ouvrir les réglages'
+                        : "Autoriser l'accès",
+                    onAction: _library.refused
+                        ? _library.openSettings
+                        : _library.askPermission,
+                  ),
+                LibraryStatus.failed => _Message(
+                    title: 'Lecture du dossier impossible',
+                    body: "Android n'a pas renvoyé la liste des fichiers.",
+                    action: 'Réessayer',
+                    onAction: _library.load,
+                  ),
+                LibraryStatus.ready => _content(context),
+              }),
+            ]),
           ),
         ),
         bottomNavigationBar: PlayerBar(playback: widget.playback),
@@ -182,6 +210,53 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.count, required this.onSettings});
+
+  /// Nombre de titres affichés, `null` tant que la liste n'est pas prête.
+  final int? count;
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              children: [
+                Text(
+                  '.jtmp3',
+                  style: TextStyle(
+                    fontSize: 30,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.8,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                if (count case final count?)
+                  Text(
+                    count > 1 ? '$count titres' : '$count titre',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Options',
+            onPressed: onSettings,
+            icon: const Icon(Icons.settings_outlined),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Header extends StatelessWidget {
   const _Header({
     required this.library,
@@ -198,32 +273,11 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final count = library.visible.length;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            children: [
-              Text(
-                '.jtmp3',
-                style: TextStyle(
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.8,
-                  color: scheme.onSurface,
-                ),
-              ),
-              Text(
-                count > 1 ? '$count titres' : '$count titre',
-                style: TextStyle(color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           TextField(
             controller: search,
             onChanged: onChanged,

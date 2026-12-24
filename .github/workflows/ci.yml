@@ -23,15 +23,25 @@ jobs:
   apk:
     needs: test
     runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+      - name: Lire la version
+        id: version
+        run: |
+          V=$(tr -d ' \n' < VERSION)
+          echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::VERSION invalide : $V"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
       - run: flutter create --platforms=android --project-name jtmp3 --org fr.pickles .
       - run: python3 tool/configure_android.py
       - name: Clé de signature fixe
+        id: key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -40,20 +50,69 @@ jobs:
         run: |
           if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "::warning::Secrets absents : APK signé avec la clé de débogage."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           export KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
           echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
           python3 tool/configure_signing.py
+          echo "signed=true" >> "$GITHUB_OUTPUT"
       - run: flutter pub get
       - name: Compiler l'APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: flutter build apk --release --build-number=${{ github.run_number }}
+        run: >
+          flutter build apk --release
+          --build-name=${{ steps.version.outputs.version }}
+          --build-number=${{ github.run_number }}
+          --dart-define=BUILD_NUMBER=${{ github.run_number }}
+          --dart-define=VERSION_NAME=${{ steps.version.outputs.version }}
+      - name: Vérifier l'APK
+        run: |
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          "$AAPT2" dump badging "$APK" > badging.txt
+          grep -E "^package|dkVersion|uses-permission|^application-label:" badging.txt
+          for p in READ_MEDIA_AUDIO INTERNET REQUEST_INSTALL_PACKAGES FOREGROUND_SERVICE_MEDIA_PLAYBACK; do
+            grep -q "android.permission.$p'" badging.txt || { echo "::error::Autorisation absente : $p"; exit 1; }
+          done
+          "$AAPT2" dump xmltree --file AndroidManifest.xml "$APK" > manifest.txt
+          grep -q 'com.ryanheise.audioservice.AudioService"' manifest.txt
+          grep -A12 'MainActivity"' manifest.txt | grep -q 'launchMode(0x0101001d)=2'
+          "$AAPT2" dump resources "$APK" > resources.txt
+          grep -q 'drawable/ic_notification' resources.txt
       - uses: actions/upload-artifact@v4
         with:
           name: jtmp3-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+  release:
+    # Une Release par envoi sur main, seulement avec la clé fixe : Android
+    # refuse une mise à jour signée avec une autre clé.
+    needs: apk
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.apk.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: jtmp3-apk
+      - name: Publier la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.apk.outputs.version }}
+          N: ${{ github.run_number }}
+          R: ${{ github.repository }}
+        run: |
+          mv app-release.apk jtmp3.apk
+          if gh release view "v$V" --repo "$R" > /dev/null 2>&1; then
+            echo "::warning::Version $V déjà publiée : monter VERSION pour livrer."
+            exit 0
+          fi
+          # L'app lit la version et le build dans le titre.
+          gh release create "v$V" jtmp3.apk --repo "$R" --target "$GITHUB_SHA" \
+            --title ".jtmp3 $V (build $N)" --generate-notes --latest
