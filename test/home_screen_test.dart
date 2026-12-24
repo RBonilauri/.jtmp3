@@ -382,6 +382,8 @@ void main() {
     await tester.tap(find.text('Mettre à jour'));
     await tester.pumpAndSettle();
     expect(updates.left, isFalse);
+    await tester.ensureVisible(find.text('Via le navigateur'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Via le navigateur'));
     expect(updates.opened, Uri.parse('https://example.com/jtmp3.apk'));
     await tester.tap(find.byTooltip('Options'));
