@@ -4,6 +4,7 @@ import '../data/theme_setting.dart';
 import '../data/update_controller.dart';
 import 'history_screen.dart';
 import 'services.dart';
+import 'trash_screen.dart';
 
 Future<void> showSettings(
   BuildContext context, {
@@ -160,6 +161,18 @@ class _FileOptionsState extends State<_FileOptions> {
           final navigator = Navigator.of(context)..pop();
           navigator.push(
             MaterialPageRoute<void>(builder: (_) => const HistoryScreen()),
+          );
+        },
+      ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Corbeille'),
+        subtitle: const Text('Récupérer un morceau supprimé'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () {
+          final navigator = Navigator.of(context)..pop();
+          navigator.push(
+            MaterialPageRoute<void>(builder: (_) => const TrashScreen()),
           );
         },
       ),

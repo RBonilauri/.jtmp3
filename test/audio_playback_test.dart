@@ -336,6 +336,29 @@ void main() {
     },
   );
 
+  test('morceaux supprimés : file nettoyée, on passe au suivant', () async {
+    await playback.playFrom(songs, 1);
+    await settle();
+    await playback.forget({'a', 'b', 'c'});
+    await settle();
+    expect(order(), 'def');
+    expect(playback.current!.title, 'd');
+    expect(playback.playing, isTrue);
+    expectInSync();
+    await playback.forget({'e'});
+    await settle();
+    expect(playback.current!.title, 'd');
+    await playback.forget({'d', 'f'});
+    await settle();
+    expect(playback.queue, isEmpty);
+    expect(playback.current, isNull);
+    // On peut relancer autre chose ensuite.
+    await playback.playFrom(songs, 0);
+    await settle();
+    expect(playback.current!.title, 'a');
+    expect(playback.playing, isTrue);
+  });
+
   test('« Lire ensuite » sans rien en cours lance le morceau', () async {
     await playback.playNext(songs[2]);
     await settle();

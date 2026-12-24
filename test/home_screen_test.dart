@@ -16,6 +16,7 @@ import 'package:jtmp3/data/playback.dart';
 import 'package:jtmp3/data/playlist_controller.dart';
 import 'package:jtmp3/data/tag_editor.dart';
 import 'package:jtmp3/data/theme_setting.dart';
+import 'package:jtmp3/data/trash.dart';
 import 'package:jtmp3/data/update_controller.dart';
 import 'package:jtmp3/ui/app.dart';
 import 'package:jtmp3/ui/services.dart';
@@ -98,6 +99,11 @@ class FakePlayback extends Playback {
     for (final q in queue) {
       q.song = byId[q.song.id] ?? q.song;
     }
+  });
+  @override
+  Future<void> forget(Set<String> ids) => _set(() {
+    queue = [...queue.where((q) => !ids.contains(q.song.id))];
+    index = queue.isEmpty ? null : 0;
   });
   @override
   Future<void> whileReleased(Set<String> ids, Future<void> Function() action) =>
@@ -190,6 +196,7 @@ Future<FakePlayback> pump(
           editor: TagEditor(phone, library, playlists, playback, prefs),
           playback: playback,
           covers: FakeCovers(),
+          trash: Trash(phone, phone, library, playback),
           theme: ThemeSetting(prefs),
           update: UpdateController(
             updates ?? FakeUpdates(),
@@ -835,6 +842,59 @@ void main() {
       );
     });
   }
+
+  testWidgets('supprimer, annuler, puis récupérer dans la corbeille', (
+    tester,
+  ) async {
+    final phone = FakePhone(songs);
+    await pump(tester, source: phone);
+    Future<void> remove() async {
+      await tester.longPress(find.text('Aube'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Supprimer'));
+      await tester.pumpAndSettle();
+    }
+
+    phone.accepts = false;
+    await remove();
+    expect(phone.bin, isEmpty);
+    expect(find.text('1 morceau'), findsOneWidget);
+    phone.accepts = true;
+    await tester.tap(find.text('Supprimer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aube'), findsNothing);
+    expect(find.text('119 titres'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aube'), findsOneWidget);
+
+    // Android ne confirme plus : l'app doit le faire elle-même.
+    phone.skipConfirmation = true;
+    await remove();
+    expect(find.text('Supprimer « Aube » ?'), findsOneWidget);
+    expect(phone.bin, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+    await tester.pumpAndSettle();
+    expect(phone.bin.single.title, 'Aube');
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Corbeille'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Corbeille'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Vider'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(phone.bin.length, 1);
+    await tester.tap(find.text('Récupérer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Corbeille vide'), findsOneWidget);
+    expect(phone.seen.length, songs.length);
+  });
 
   test('Release sans APK ou sans numéro refusée', () {
     expect(parseLatestRelease(releaseJson(7)).build, 7);

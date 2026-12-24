@@ -8,6 +8,12 @@ abstract interface class TagFiles {
   Future<bool> requestWrite(List<String> ids);
   Future<TagBytes> read(String id);
 
+  /// Met à la corbeille, ou en sort. Faux si l'utilisateur refuse.
+  Future<bool> requestTrash(List<String> ids, {required bool trash});
+
+  /// Efface définitivement. Faux si l'utilisateur refuse.
+  Future<bool> requestDelete(List<String> ids);
+
   /// Remplace l'étiquette de [oldLength] octets par [tag].
   Future<void> write(String id, Uint8List tag, int oldLength);
 
@@ -32,6 +38,17 @@ class AndroidTagFiles implements TagFiles {
   @override
   Future<bool> requestWrite(List<String> ids) async =>
       await _channel.invokeMethod<bool>('requestWrite', {'ids': ids}) ?? false;
+
+  @override
+  Future<bool> requestTrash(List<String> ids, {required bool trash}) async =>
+      await _channel.invokeMethod<bool>(trash ? 'trash' : 'untrash', {
+        'ids': ids,
+      }) ??
+      false;
+
+  @override
+  Future<bool> requestDelete(List<String> ids) async =>
+      await _channel.invokeMethod<bool>('delete', {'ids': ids}) ?? false;
 
   @override
   Future<TagBytes> read(String id) async {

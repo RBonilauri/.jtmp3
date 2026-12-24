@@ -8,6 +8,9 @@ abstract interface class MusicSource {
   Future<bool> requestPermission();
   Future<void> openSettings();
   Future<List<Song>> songs();
+
+  /// Morceaux à la corbeille d'Android.
+  Future<List<Song>> trashed();
 }
 
 /// Passe par `MainActivity.java`, qui interroge la médiathèque Android.
@@ -26,10 +29,13 @@ class AndroidMusicSource implements MusicSource {
   Future<void> openSettings() => _channel.invokeMethod<void>('openSettings');
 
   @override
-  Future<List<Song>> songs() async {
-    final rows = await _channel.invokeListMethod<Map<Object?, Object?>>(
-      'songs',
-    );
+  Future<List<Song>> songs() => _list('songs');
+
+  @override
+  Future<List<Song>> trashed() => _list('trashed');
+
+  Future<List<Song>> _list(String method) async {
+    final rows = await _channel.invokeListMethod<Map<Object?, Object?>>(method);
     return [for (final row in rows ?? const []) Song.fromMap(row)];
   }
 }

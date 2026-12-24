@@ -184,6 +184,35 @@ class AudioPlayback extends Playback {
   }
 
   @override
+  Future<void> forget(Set<String> ids) async {
+    final playingItem = index == null ? null : queue[index!];
+    for (final item in [...queue]) {
+      if (ids.contains(item.song.id)) await removeFromQueue(item);
+    }
+    if (playingItem == null || !ids.contains(playingItem.song.id)) return;
+    if (queue.length > 1) {
+      await next();
+      await _player.currentIndexStream
+          .firstWhere(
+            (i) =>
+                i != null && !identical(_player.sequence[i].tag, playingItem),
+          )
+          .timeout(const Duration(seconds: 1), onTimeout: () => null);
+      _refresh();
+      await removeFromQueue(playingItem);
+    } else {
+      await _serial(() async {
+        await _player.stop();
+        await _player.clearAudioSources();
+        _original = const [];
+        _source = null;
+        _shownId = null;
+        _refresh();
+      });
+    }
+  }
+
+  @override
   Future<void> whileReleased(Set<String> ids, Future<void> Function() action) =>
       _serial(() async {
         final i = index;

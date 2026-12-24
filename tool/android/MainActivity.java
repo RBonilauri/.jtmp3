@@ -1,6 +1,7 @@
 package fr.pickles.jtmp3;
 
 import android.Manifest;
+import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -10,6 +11,7 @@ import android.graphics.BitmapFactory;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Log;
@@ -60,7 +62,10 @@ public class MainActivity extends AudioServiceActivity {
                             result.success(null);
                             break;
                         case "songs":
-                            loadSongs(result);
+                            loadSongs(result, false);
+                            break;
+                        case "trashed":
+                            loadSongs(result, true);
                             break;
                         case "artwork":
                             loadArtwork(call, result);
@@ -202,10 +207,18 @@ public class MainActivity extends AudioServiceActivity {
         return side > size ? Bitmap.createScaledBitmap(square, size, size, true) : square;
     }
 
-    private void loadSongs(MethodChannel.Result result) {
+    private Cursor queryTrash(Uri table, String[] columns, String where, String[] args) {
+        Bundle query = new Bundle();
+        query.putString(ContentResolver.QUERY_ARG_SQL_SELECTION, where);
+        query.putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args);
+        query.putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY);
+        return getContentResolver().query(table, columns, query, null);
+    }
+
+    private void loadSongs(MethodChannel.Result result, boolean trashed) {
         new Thread(() -> {
             try {
-                List<Map<String, Object>> songs = querySongs();
+                List<Map<String, Object>> songs = querySongs(trashed);
                 runOnUiThread(() -> result.success(songs));
             } catch (RuntimeException e) {
                 runOnUiThread(() -> result.error("query", String.valueOf(e), null));
@@ -213,7 +226,7 @@ public class MainActivity extends AudioServiceActivity {
         }).start();
     }
 
-    private List<Map<String, Object>> querySongs() {
+    private List<Map<String, Object>> querySongs(boolean trashed) {
         // Dossier Music à la racine du téléphone ou de la carte SD, avec ses
         // sous-dossiers. LIKE ignore les majuscules.
         boolean relative = Build.VERSION.SDK_INT >= 29;
@@ -229,7 +242,10 @@ public class MainActivity extends AudioServiceActivity {
         }
         Uri table = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
         List<Map<String, Object>> songs = new ArrayList<>();
-        try (Cursor c = getContentResolver().query(table, columns, where, args, null)) {
+        if (trashed && Build.VERSION.SDK_INT < 30) return songs;
+        try (Cursor c = trashed
+                ? queryTrash(table, columns, where, args)
+                : getContentResolver().query(table, columns, where, args, null)) {
             if (c == null) throw new IllegalStateException("médiathèque indisponible");
             while (c.moveToNext()) {
                 Map<String, Object> song = new HashMap<>();

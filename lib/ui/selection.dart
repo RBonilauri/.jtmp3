@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/song.dart';
+import 'delete_songs.dart';
 import 'edit_screen.dart';
 import 'services.dart';
 import 'song_actions.dart';
@@ -118,16 +119,15 @@ class SelectionActions extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         onTap: chosen.isEmpty ? null : run,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, color: scheme.onSurface),
               const SizedBox(height: 4),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label, style: const TextStyle(fontSize: 12)),
               ),
             ],
           ),
@@ -164,6 +164,9 @@ class SelectionActions extends StatelessWidget {
                       ? 'Seront lus juste après.'
                       : 'Sera lu juste après.',
                 );
+              }),
+              action(Icons.delete_outline, 'Supprimer', () async {
+                if (await deleteSongs(context, chosen)) selection.clear();
               }),
               if (remove != null)
                 action(Icons.remove_circle_outline, 'Retirer', () {

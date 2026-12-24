@@ -11,6 +11,7 @@ import 'data/playlist_controller.dart';
 import 'data/tag_editor.dart';
 import 'data/tag_files.dart';
 import 'data/theme_setting.dart';
+import 'data/trash.dart';
 import 'data/update_controller.dart';
 import 'ui/app.dart';
 import 'ui/services.dart';
@@ -27,7 +28,9 @@ Future<void> main() async {
     ),
   );
   final prefs = await SharedPreferences.getInstance();
-  final library = LibraryController(AndroidMusicSource(), prefs);
+  final source = AndroidMusicSource();
+  final files = AndroidTagFiles();
+  final library = LibraryController(source, prefs);
   final covers = AndroidCoverStore(prefs);
   final playlists = PlaylistController(prefs, library);
   final playback = AudioPlayback(handler, covers);
@@ -37,14 +40,9 @@ Future<void> main() async {
         library: library,
         playlists: playlists,
         playback: playback,
-        editor: TagEditor(
-          AndroidTagFiles(),
-          library,
-          playlists,
-          playback,
-          prefs,
-        ),
+        editor: TagEditor(files, library, playlists, playback, prefs),
         covers: covers,
+        trash: Trash(source, files, library, playback),
         theme: ThemeSetting(prefs),
         update: UpdateController(GitHubUpdateSource()),
       ),

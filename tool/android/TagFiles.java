@@ -64,7 +64,10 @@ final class TagFiles {
     private void handle(MethodCall call, MethodChannel.Result result) {
         switch (call.method) {
             case "requestWrite":
-                requestWrite(call.argument("ids"), result);
+            case "trash":
+            case "untrash":
+            case "delete":
+                ask(call.method, call.argument("ids"), result);
                 break;
             case "read":
                 run(result, () -> read(call.argument("id")));
@@ -141,7 +144,7 @@ final class TagFiles {
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, Long.parseLong(id));
     }
 
-    private void requestWrite(List<String> ids, MethodChannel.Result result) {
+    private void ask(String what, List<String> ids, MethodChannel.Result result) {
         if (Build.VERSION.SDK_INT < 30) {
             result.error("version", "Android 11 ou plus récent est nécessaire", null);
             return;
@@ -150,7 +153,21 @@ final class TagFiles {
         List<Uri> uris = new ArrayList<>();
         for (String id : ids) uris.add(uri(id));
         try {
-            PendingIntent ask = MediaStore.createWriteRequest(activity.getContentResolver(), uris);
+            ContentResolver resolver = activity.getContentResolver();
+            PendingIntent ask;
+            switch (what) {
+                case "trash":
+                    ask = MediaStore.createTrashRequest(resolver, uris, true);
+                    break;
+                case "untrash":
+                    ask = MediaStore.createTrashRequest(resolver, uris, false);
+                    break;
+                case "delete":
+                    ask = MediaStore.createDeleteRequest(resolver, uris);
+                    break;
+                default:
+                    ask = MediaStore.createWriteRequest(resolver, uris);
+            }
             activity.startIntentSenderForResult(ask.getIntentSender(), WRITE_REQUEST, null, 0, 0, 0);
         } catch (IntentSender.SendIntentException | RuntimeException e) {
             pending = null;

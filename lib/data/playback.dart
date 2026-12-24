@@ -32,6 +32,9 @@ abstract class Playback extends ChangeNotifier {
   /// Montre les nouvelles infos des morceaux de la file.
   void updateSongs(Map<String, Song> byId);
 
+  /// Enlève de la file des morceaux supprimés, même celui en cours.
+  Future<void> forget(Set<String> ids);
+
   /// Libère les fichiers [ids] pendant [action], puis reprend la lecture au
   /// même endroit si l'un d'eux était en cours.
   Future<void> whileReleased(Set<String> ids, Future<void> Function() action);

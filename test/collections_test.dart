@@ -39,6 +39,8 @@ class Source implements MusicSource {
   Future<void> openSettings() async {}
   @override
   Future<List<Song>> songs() async => list;
+  @override
+  Future<List<Song>> trashed() async => const [];
 }
 
 void main() {

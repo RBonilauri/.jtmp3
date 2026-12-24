@@ -6,6 +6,7 @@ import '../data/playback.dart';
 import '../data/playlist_controller.dart';
 import '../data/tag_editor.dart';
 import '../data/theme_setting.dart';
+import '../data/trash.dart';
 import '../data/update_controller.dart';
 
 /// Tout ce dont les écrans ont besoin.
@@ -16,6 +17,7 @@ class Services {
     required this.playback,
     required this.covers,
     required this.editor,
+    required this.trash,
     required this.theme,
     required this.update,
   });
@@ -25,6 +27,7 @@ class Services {
   final Playback playback;
   final CoverStore covers;
   final TagEditor editor;
+  final Trash trash;
   final ThemeSetting theme;
   final UpdateController update;
 

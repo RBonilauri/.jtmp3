@@ -42,6 +42,33 @@ class FakePhone implements TagFiles, MusicSource {
   Future<void> openSettings() async {}
   @override
   Future<List<Song>> songs() async => [...seen];
+  @override
+  Future<List<Song>> trashed() async => [...bin];
+
+  List<Song> bin = [];
+  bool skipConfirmation = false;
+
+  @override
+  Future<bool> requestTrash(List<String> ids, {required bool trash}) async {
+    if (!accepts) return false;
+    final from = trash ? seen : bin;
+    final moved = [...from.where((s) => ids.contains(s.id))];
+    final left = [...from.where((s) => !ids.contains(s.id))];
+    if (trash) {
+      seen = left;
+      bin = [...bin, ...moved];
+    } else {
+      bin = left;
+      seen = [...seen, ...moved];
+    }
+    return true;
+  }
+
+  @override
+  Future<bool> requestDelete(List<String> ids) async {
+    if (accepts) bin = [...bin.where((s) => !ids.contains(s.id))];
+    return accepts;
+  }
 
   @override
   Future<bool> requestWrite(List<String> ids) async {
@@ -91,7 +118,7 @@ class FakePhone implements TagFiles, MusicSource {
   @override
   Future<void> restore(String id) async => cut = [...cut]..remove(id);
   @override
-  Future<bool> canSkipConfirmation() async => false;
+  Future<bool> canSkipConfirmation() async => skipConfirmation;
   @override
   Future<void> askSkipConfirmation() async {}
   @override
