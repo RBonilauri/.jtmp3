@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -25,16 +26,16 @@ class _AlphabetBarState extends State<AlphabetBar> {
 
   // « … » n'apparaît que s'il y a des titres dans un autre alphabet.
   List<String> get _letters => [
-        for (final l in alphabet)
-          if (l != otherLetter || widget.starts.containsKey(l)) l,
-      ];
+    for (final l in alphabet)
+      if (l != otherLetter || widget.starts.containsKey(l)) l,
+  ];
 
   void _touch(double y, double height) {
     final letters = _letters;
     final i = (y / height * letters.length).floor().clamp(
-          0,
-          letters.length - 1,
-        );
+      0,
+      letters.length - 1,
+    );
     if (letters[i] == _active) return;
     setState(() => _active = letters[i]);
     HapticFeedback.selectionClick();
@@ -58,16 +59,23 @@ class _AlphabetBarState extends State<AlphabetBar> {
           child: LayoutBuilder(
             builder: (context, box) {
               final slot = box.maxHeight / letters.length;
-              return GestureDetector(
+              return RawGestureDetector(
                 key: const Key('alphabet-bar'),
                 behavior: HitTestBehavior.opaque,
                 excludeFromSemantics: true,
-                onVerticalDragDown: (d) =>
-                    _touch(d.localPosition.dy, box.maxHeight),
-                onVerticalDragUpdate: (d) =>
-                    _touch(d.localPosition.dy, box.maxHeight),
-                onVerticalDragEnd: (_) => _release(),
-                onVerticalDragCancel: _release,
+                gestures: {
+                  _EagerDrag: GestureRecognizerFactoryWithHandlers<_EagerDrag>(
+                    _EagerDrag.new,
+                    (drag) =>
+                        drag
+                          ..onDown =
+                              ((d) => _touch(d.localPosition.dy, box.maxHeight))
+                          ..onUpdate =
+                              ((d) => _touch(d.localPosition.dy, box.maxHeight))
+                          ..onEnd = ((_) => _release())
+                          ..onCancel = _release,
+                  ),
+                },
                 child: Column(
                   children: [
                     for (final l in letters)
@@ -81,13 +89,14 @@ class _AlphabetBarState extends State<AlphabetBar> {
                               fontSize: (slot * 0.72).clamp(5, 13),
                               height: 1,
                               fontWeight: FontWeight.w700,
-                              color: l == _active
-                                  ? scheme.primary
-                                  : widget.starts.containsKey(l)
+                              color:
+                                  l == _active
+                                      ? scheme.primary
+                                      : widget.starts.containsKey(l)
                                       ? scheme.onSurface
                                       : scheme.onSurfaceVariant.withValues(
-                                          alpha: 0.45,
-                                        ),
+                                        alpha: 0.45,
+                                      ),
                             ),
                           ),
                         ),
@@ -126,5 +135,15 @@ class _AlphabetBarState extends State<AlphabetBar> {
           ),
       ],
     );
+  }
+}
+
+/// Prend le geste dès l'appui : sur la barre, un doigt un peu de travers ne
+/// doit pas changer d'onglet.
+class _EagerDrag extends VerticalDragGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
   }
 }

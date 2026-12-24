@@ -1,9 +1,9 @@
 # .jtmp3
 
-App Android (Flutter) qui lit les MP3 du dossier Music du téléphone : tri alphabétique ou par date d'ajout, barre A-Z, recherche, lecture écran éteint.
+App Android (Flutter) qui lit les MP3 du dossier Music du téléphone : morceaux, artistes, albums et playlists, tri, barre A-Z, recherche, page de lecture, liste de lecture modifiable, lecture écran éteint.
 
 - `lib/core/` : tri, recherche, lettres (sans Flutter, testé)
-- `lib/data/` : médiathèque Android, lecture (just_audio)
+- `lib/data/` : médiathèque Android, lecture (just_audio et audio_service), playlists, pochettes, mises à jour
 - `lib/ui/` : écran
 - `tool/android/`, `tool/configure_android.py` : partie Android, appliquée par la CI après `flutter create`
 

@@ -15,11 +15,17 @@ class SongTile extends StatelessWidget {
     required this.song,
     required this.current,
     required this.onTap,
+    this.onLongPress,
+    this.trailing,
   });
 
   final Song song;
   final bool current;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  /// Remplace la durée, dans les listes modifiables.
+  final Widget? trailing;
 
   /// Hauteur fixe d'une ligne : la barre A-Z en déduit où défiler.
   static double extentOf(BuildContext context) =>
@@ -32,8 +38,9 @@ class SongTile extends StatelessWidget {
       selected: current,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
-          padding: const EdgeInsets.only(left: 20, right: 36),
+          padding: EdgeInsets.only(left: 20, right: trailing == null ? 36 : 8),
           child: Row(
             children: [
               if (current) ...[
@@ -71,7 +78,9 @@ class SongTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              if (song.duration > Duration.zero)
+              if (trailing case final trailing?)
+                trailing
+              else if (song.duration > Duration.zero)
                 Text(
                   formatDuration(song.duration),
                   style: TextStyle(

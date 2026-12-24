@@ -28,11 +28,10 @@ AppRelease parseLatestRelease(String source) {
   if (root case {'name': String name, 'assets': List<Object?> assets}) {
     final match = _title.firstMatch(name);
     for (final asset in assets) {
-      if (asset
-          case {
-            'name': String file,
-            'browser_download_url': String url,
-          } when match != null && file.endsWith('.apk')) {
+      if (asset case {
+        'name': String file,
+        'browser_download_url': String url,
+      } when match != null && file.endsWith('.apk')) {
         return AppRelease(
           build: int.parse(match[2]!),
           version: match[1]!,

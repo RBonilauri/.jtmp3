@@ -1,0 +1,43 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/cover_store.dart';
+import '../data/library_controller.dart';
+import '../data/playback.dart';
+import '../data/playlist_controller.dart';
+import '../data/theme_setting.dart';
+import '../data/update_controller.dart';
+
+/// Tout ce dont les écrans ont besoin.
+class Services {
+  const Services({
+    required this.library,
+    required this.playlists,
+    required this.playback,
+    required this.covers,
+    required this.theme,
+    required this.update,
+  });
+
+  final LibraryController library;
+  final PlaylistController playlists;
+  final Playback playback;
+  final CoverStore covers;
+  final ThemeSetting theme;
+  final UpdateController update;
+
+  static Services of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<ServicesScope>()!.services;
+}
+
+class ServicesScope extends InheritedWidget {
+  const ServicesScope({
+    super.key,
+    required this.services,
+    required super.child,
+  });
+
+  final Services services;
+
+  @override
+  bool updateShouldNotify(ServicesScope oldWidget) => false;
+}

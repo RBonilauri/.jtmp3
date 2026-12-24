@@ -1,131 +1,99 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/playback.dart';
-import 'song_tile.dart';
+import 'cover.dart';
+import 'player_controls.dart';
+import 'player_screen.dart';
+import 'services.dart';
 
-/// Commandes du morceau en cours, en bas de l'écran.
-class PlayerBar extends StatefulWidget {
-  const PlayerBar({super.key, required this.playback});
-
-  final Playback playback;
-
-  @override
-  State<PlayerBar> createState() => _PlayerBarState();
-}
-
-class _PlayerBarState extends State<PlayerBar> {
-  /// Position sous le doigt pendant qu'on déplace le curseur.
-  double? _dragging;
+/// Morceau en cours, en bas de l'écran. Un appui ouvre la page de lecture.
+class PlayerBar extends StatelessWidget {
+  const PlayerBar({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final playback = widget.playback;
+    final playback = Services.of(context).playback;
     final scheme = Theme.of(context).colorScheme;
     return ListenableBuilder(
-      listenable: Listenable.merge([playback, playback.position]),
+      listenable: playback,
       builder: (context, _) {
         final song = playback.current;
         if (song == null) return const SizedBox.shrink();
-        final total = playback.duration.inMilliseconds.toDouble();
-        final max = total > 0 ? total : 1.0;
-        final value =
-            (_dragging ?? playback.position.value.inMilliseconds.toDouble())
-                .clamp(0.0, max);
-        final small = TextStyle(
-          fontSize: 12,
-          color: scheme.onSurfaceVariant,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        );
         return Material(
           color: scheme.surfaceContainerHigh,
           child: SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+              padding: const EdgeInsets.fromLTRB(8, 8, 12, 4),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              song.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
+                        child: Semantics(
+                          button: true,
+                          hint: 'Ouvrir la page de lecture',
+                          child: InkWell(
+                            key: const Key('open-player'),
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => openPlayer(context),
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Row(
+                                children: [
+                                  Cover(song: song, size: 48),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          song.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        if (song.artist.isNotEmpty)
+                                          Text(
+                                            song.artist,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            if (song.artist.isNotEmpty)
-                              Text(
-                                song.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                          ],
+                          ),
                         ),
                       ),
                       IconButton(
                         tooltip: 'Précédent',
-                        iconSize: 30,
+                        iconSize: 28,
                         onPressed: playback.previous,
                         icon: const Icon(Icons.skip_previous),
                       ),
-                      IconButton.filled(
-                        tooltip: playback.playing ? 'Pause' : 'Lecture',
-                        iconSize: 32,
-                        onPressed: playback.toggle,
-                        icon: Icon(
-                          playback.playing ? Icons.pause : Icons.play_arrow,
-                        ),
-                      ),
+                      PlayPauseButton(playback: playback, size: 28),
                       IconButton(
                         tooltip: 'Suivant',
-                        iconSize: 30,
+                        iconSize: 28,
                         onPressed: playback.next,
                         icon: const Icon(Icons.skip_next),
                       ),
                     ],
                   ),
-                  Row(
-                    children: [
-                      Text(
-                        formatDuration(Duration(milliseconds: value.round())),
-                        style: small,
-                      ),
-                      Expanded(
-                        child: Slider(
-                          max: max,
-                          value: value,
-                          semanticFormatterCallback: (v) =>
-                              formatDuration(Duration(milliseconds: v.round())),
-                          onChanged: total > 0
-                              ? (v) => setState(() => _dragging = v)
-                              : null,
-                          onChangeEnd: (v) async {
-                            await playback.seek(
-                              Duration(milliseconds: v.round()),
-                            );
-                            if (mounted) setState(() => _dragging = null);
-                          },
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Text(
-                          formatDuration(playback.duration),
-                          style: small,
-                        ),
-                      ),
-                    ],
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: ProgressSlider(playback: playback),
                   ),
                 ],
               ),

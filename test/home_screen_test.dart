@@ -8,13 +8,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:jtmp3/core/app_release.dart';
+import 'package:jtmp3/core/play_order.dart';
 import 'package:jtmp3/core/song.dart';
+import 'package:jtmp3/data/cover_store.dart';
 import 'package:jtmp3/data/library_controller.dart';
 import 'package:jtmp3/data/music_source.dart';
 import 'package:jtmp3/data/playback.dart';
+import 'package:jtmp3/data/playlist_controller.dart';
 import 'package:jtmp3/data/theme_setting.dart';
 import 'package:jtmp3/data/update_controller.dart';
 import 'package:jtmp3/ui/app.dart';
+import 'package:jtmp3/ui/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeSource implements MusicSource {
@@ -64,38 +68,66 @@ class FakeUpdates implements UpdateSource {
 }
 
 class FakePlayback extends Playback {
-  List<Song> queue = const [];
+  @override
+  List<QueueItem> queue = const [];
+  @override
   int? index;
   @override
   bool playing = false;
+  @override
+  PlayMode mode = PlayMode.auto;
   @override
   final ValueNotifier<Duration> position = ValueNotifier(Duration.zero);
   @override
   final ValueNotifier<String?> error = ValueNotifier(null);
   @override
-  Song? get current => index == null ? null : queue[index!];
-  @override
   Duration get duration => current?.duration ?? Duration.zero;
+
+  Future<void> _set(void Function() change) async {
+    change();
+    notifyListeners();
+  }
+
   @override
-  Future<void> playFrom(List<Song> queue, int index) async {
-    this.queue = queue;
+  Future<void> playFrom(List<Song> songs, int index) => _set(() {
+    queue = [for (final s in songs) QueueItem(s)];
     this.index = index;
     playing = true;
-    notifyListeners();
-  }
-
+  });
   @override
-  Future<void> toggle() async {
-    playing = !playing;
-    notifyListeners();
-  }
-
+  Future<void> toggle() => _set(() => playing = !playing);
   @override
-  Future<void> next() => playFrom(queue, index! + 1);
+  Future<void> next() => _set(() => index = index! + 1);
   @override
-  Future<void> previous() => playFrom(queue, index! - 1);
+  Future<void> previous() => _set(() => index = index! - 1);
   @override
   Future<void> seek(Duration p) async => position.value = p;
+  @override
+  Future<void> setMode(PlayMode m) => _set(() => mode = m);
+  @override
+  Future<void> jumpTo(QueueItem item) =>
+      _set(() => index = queue.indexOf(item));
+  @override
+  Future<void> playNext(Song song) =>
+      _set(() => queue = [...queue]..insert(index! + 1, QueueItem(song)));
+  @override
+  Future<void> removeFromQueue(QueueItem item) =>
+      _set(() => queue = [...queue]..remove(item));
+  @override
+  Future<void> moveInQueue(QueueItem item, int to) => _set(
+    () =>
+        queue =
+            [...queue]
+              ..remove(item)
+              ..insert(to, item),
+  );
+}
+
+/// Pochette d'essai pour un morceau sur deux, si COVER indique une image.
+class FakeCovers implements CoverStore {
+  @override
+  Future<String?> path(Song song, {required bool large}) async =>
+      song.artist == 'Nora Velin' ? Platform.environment['COVER'] : null;
 }
 
 const _words = [
@@ -112,6 +144,8 @@ final songs = [
       id: '$i',
       title: _words[i % _words.length] + _ends[i ~/ _words.length],
       artist: _artists[i % 4],
+      album: const ['Rive gauche', 'Phares', '', 'Mineur'][i % 4],
+      albumId: '${i % 4}',
       uri: 'content://$i',
       addedAt: DateTime(2026).add(Duration(hours: i * 37 % 1000)),
       duration: Duration(seconds: 150 + i * 53 % 200),
@@ -133,23 +167,39 @@ Future<FakePlayback> pump(
   addTearDown(tester.platformDispatcher.clearAllTestValues);
   final prefs = await SharedPreferences.getInstance();
   final playback = FakePlayback();
+  final library = LibraryController(source ?? FakeSource(songs), prefs);
   await tester.pumpWidget(
     RepaintBoundary(
       key: const Key('shot'),
       child: JtMp3App(
-        library: LibraryController(source ?? FakeSource(songs), prefs),
-        playback: playback,
-        theme: ThemeSetting(prefs),
-        update: UpdateController(
-          updates ?? FakeUpdates(),
-          build: 5,
-          version: '1.1.0',
+        services: Services(
+          library: library,
+          playlists: PlaylistController(prefs, library),
+          playback: playback,
+          covers: FakeCovers(),
+          theme: ThemeSetting(prefs),
+          update: UpdateController(
+            updates ?? FakeUpdates(),
+            build: 5,
+            version: '1.1.0',
+          ),
         ),
       ),
     ),
   );
   await tester.pumpAndSettle();
   return playback;
+}
+
+/// Laisse le temps aux images de se décoder.
+Future<void> images(WidgetTester tester) async {
+  if (Platform.environment['COVER'] == null) return;
+  for (var i = 0; i < 12; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 80)),
+    );
+    await tester.pump();
+  }
 }
 
 /// Enregistre une capture si SHOTS indique un dossier.
@@ -341,6 +391,161 @@ void main() {
     await tester.tap(find.byTooltip('Options'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Vérification impossible'), findsOneWidget);
+  });
+
+  testWidgets('page de lecture : cinq boutons, mode et favori', (tester) async {
+    final playback = await pump(tester);
+    await tester.tap(find.text('Bitume'));
+    playback.position.value = const Duration(seconds: 71);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('open-player')));
+    await tester.pumpAndSettle();
+    expect(find.text('Lecture auto'), findsOneWidget);
+    expect(find.text('1:11'), findsOneWidget);
+    await images(tester);
+    await shot(tester, 'lecture');
+    for (final label in ['Aléatoire', 'Musique en boucle', 'Lecture auto']) {
+      await tester.tap(find.byTooltip(playback.mode.label));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.byTooltip('Ajouter aux favoris'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Retirer des favoris'), findsOneWidget);
+    await tester.tap(find.byTooltip('Suivant'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Ajouter aux favoris'), findsOneWidget);
+    await tester.fling(find.byTooltip('Fermer'), const Offset(0, 300), 1500);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Liste de lecture'), findsNothing);
+    await tester.tap(find.text('Playlists'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Favoris'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bitume'), findsOneWidget);
+  });
+
+  testWidgets('liste de lecture : suite, retirer, déplacer, y aller', (
+    tester,
+  ) async {
+    final playback = await pump(tester);
+    await playback.playFrom(songs, 0);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('open-player')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Liste de lecture'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'file');
+    await tester.tap(find.byTooltip('Retirer de la liste de lecture').first);
+    await tester.pumpAndSettle();
+    expect(playback.queue[1].song.title, songs[2].title);
+    final handle = find.byIcon(Icons.drag_handle).first;
+    final g = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump(const Duration(milliseconds: 50));
+    for (var i = 0; i < 4; i++) {
+      await g.moveBy(const Offset(0, 20));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(playback.queue[1].song.title, songs[3].title);
+    expect(playback.queue[2].song.title, songs[2].title);
+    await tester.tap(find.text(songs[4].title));
+    await tester.pumpAndSettle();
+    expect(playback.current!.title, songs[4].title);
+  });
+
+  testWidgets('glisser entre onglets, ouvrir un album et le lire', (
+    tester,
+  ) async {
+    final playback = await pump(tester);
+    await tester.fling(find.byType(TabBarView), const Offset(-300, 0), 1200);
+    await tester.pumpAndSettle();
+    expect(find.text('Artiste inconnu'), findsOneWidget);
+    await images(tester);
+    await shot(tester, 'artistes');
+    await tester.fling(find.byType(TabBarView), const Offset(-300, 0), 1200);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Phares'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lire'));
+    await tester.pumpAndSettle();
+    await images(tester);
+    await shot(tester, 'album');
+    expect(playback.queue.length, 30);
+    expect(playback.queue.every((i) => i.song.album == 'Phares'), isTrue);
+  });
+
+  testWidgets('créer une playlist, choisir des morceaux, supprimer', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Playlists'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nouvelle playlist'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Voiture');
+    await tester.tap(find.text('Créer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter des morceaux'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aube'));
+    await tester.tap(find.text('Aube bleu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter 2 titres'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 titres'), findsOneWidget);
+    await tester.longPress(find.text('Aube'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'actions');
+    await tester.tap(find.text('Retirer de la playlist'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 titre'), findsOneWidget);
+    await tester.tap(find.byTooltip('Modifier la playlist'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Supprimer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Supprimer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Voiture'), findsNothing);
+    expect(find.text('Favoris'), findsOneWidget);
+  });
+
+  testWidgets('appui long : lire ensuite et ajout à une nouvelle playlist', (
+    tester,
+  ) async {
+    final playback = await pump(tester);
+    await playback.playFrom(songs, 0);
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Aube bleu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lire ensuite'));
+    await tester.pumpAndSettle();
+    expect(playback.queue[1].song.title, 'Aube bleu');
+    await tester.longPress(find.text('Aube bleu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajouter à une playlist'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nouvelle playlist'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Sport');
+    await tester.tap(find.text('Créer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ajouté à « Sport ».'), findsOneWidget);
+  });
+
+  testWidgets('page de lecture sans débordement : grande police, paysage', (
+    tester,
+  ) async {
+    final playback = await pump(tester, textScale: 2);
+    await playback.playFrom(songs, 0);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('open-player')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    tester.view.physicalSize = const Size(2576, 1160);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   test('Release sans APK ou sans numéro refusée', () {

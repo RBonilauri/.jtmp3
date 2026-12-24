@@ -1,40 +1,35 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/library_index.dart';
+import '../core/song.dart';
+import '../core/song_group.dart';
 import '../data/library_controller.dart';
-import '../data/playback.dart';
-import '../data/theme_setting.dart';
-import '../data/update_controller.dart';
-import 'alphabet_bar.dart';
+import 'collection_screen.dart';
+import 'group_tile.dart';
+import 'indexed_list.dart';
+import 'message.dart';
 import 'player_bar.dart';
+import 'services.dart';
 import 'settings_sheet.dart';
+import 'song_actions.dart';
 import 'song_tile.dart';
 import 'update_banner.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({
-    super.key,
-    required this.library,
-    required this.playback,
-    required this.theme,
-    required this.update,
-  });
-
-  final LibraryController library;
-  final Playback playback;
-  final ThemeSetting theme;
-  final UpdateController update;
+  const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final _scroll = ScrollController();
+  static const _tabs = ['Morceaux', 'Artistes', 'Albums', 'Playlists'];
+
   final _search = TextEditingController();
+  late final Services _services = Services.of(context);
   late final AppLifecycleListener _lifecycle;
 
-  LibraryController get _library => widget.library;
+  LibraryController get _library => _services.library;
 
   @override
   void initState() {
@@ -42,172 +37,303 @@ class _HomeScreenState extends State<HomeScreen> {
     _refresh();
     // Au retour dans l'app : nouveaux MP3, ou accès donné dans les réglages.
     _lifecycle = AppLifecycleListener(onResume: _refresh);
-    widget.playback.error.addListener(_showError);
+    _services.playback.error.addListener(_showError);
   }
 
   @override
   void dispose() {
-    widget.playback.error.removeListener(_showError);
+    _services.playback.error.removeListener(_showError);
     _lifecycle.dispose();
-    _scroll.dispose();
     _search.dispose();
     super.dispose();
   }
 
   void _refresh() {
     _library.load();
-    widget.update.checkIfDue();
+    _services.update.checkIfDue();
   }
 
   void _showError() {
-    final message = widget.playback.error.value;
+    final message = _services.playback.error.value;
     if (message == null || !mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  void _toTop() {
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: ListenableBuilder(
-            listenable: _library,
-            builder: (context, _) => Column(children: [
-              _TopBar(
-                count: _library.status == LibraryStatus.ready
-                    ? _library.visible.length
-                    : null,
-                onSettings: () => showSettings(context,
-                    theme: widget.theme, update: widget.update),
-              ),
-              UpdateBanner(update: widget.update),
-              Expanded(
-                  child: switch (_library.status) {
-                LibraryStatus.loading => const Center(
-                    child: CircularProgressIndicator(),
-                  ),
-                LibraryStatus.needsPermission => _Message(
-                    title: 'Accès à ta musique',
-                    body: _library.refused
-                        ? "Android bloque l'accès. Dans les réglages, ouvre "
-                            'Autorisations, puis autorise la musique.'
-                        : "L'app a besoin de lire les fichiers audio du téléphone "
-                            'pour afficher ton dossier Music.',
-                    action: _library.refused
-                        ? 'Ouvrir les réglages'
-                        : "Autoriser l'accès",
-                    onAction: _library.refused
-                        ? _library.openSettings
-                        : _library.askPermission,
-                  ),
-                LibraryStatus.failed => _Message(
-                    title: 'Lecture du dossier impossible',
-                    body: "Android n'a pas renvoyé la liste des fichiers.",
-                    action: 'Réessayer',
-                    onAction: _library.load,
-                  ),
-                LibraryStatus.ready => _content(context),
-              }),
-            ]),
-          ),
-        ),
-        bottomNavigationBar: PlayerBar(playback: widget.playback),
-      );
-
-  Widget _content(BuildContext context) => Column(
-        children: [
-          _Header(
-            library: _library,
-            search: _search,
-            onChanged: (text) {
-              _library.setQuery(text);
-              _toTop();
-            },
-            onSort: (mode) {
-              _library.setSort(mode);
-              _toTop();
-            },
-          ),
-          Expanded(child: _list(context)),
-        ],
-      );
-
-  Widget _list(BuildContext context) {
-    final songs = _library.visible;
-    if (songs.isEmpty) {
-      return _library.sorted.isEmpty
-          ? _Message(
-              title: 'Aucun MP3',
-              body: 'Copie des fichiers .mp3 dans le dossier Music du '
-                  'téléphone, puis actualise.',
-              action: 'Actualiser',
-              onAction: _library.load,
-            )
-          : _Message(
-              title: 'Aucun résultat',
-              body: 'Rien ne correspond à « ${_library.query.trim()} ».',
-              action: 'Effacer la recherche',
-              onAction: () async {
-                _search.clear();
-                _library.setQuery('');
-              },
-            );
-    }
-    final extent = SongTile.extentOf(context);
-    final showLetters =
-        _library.sort == SortMode.title && _library.query.trim().isEmpty;
-    final list = RefreshIndicator(
-      onRefresh: _library.load,
+    body: SafeArea(
+      bottom: false,
       child: ListenableBuilder(
-        listenable: widget.playback,
-        builder: (context, _) => ListView.builder(
-          controller: _scroll,
-          physics: const AlwaysScrollableScrollPhysics(),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          itemExtent: extent,
-          itemCount: songs.length,
-          itemBuilder: (context, i) {
-            final song = songs[i];
-            return SongTile(
-              song: song,
-              current: widget.playback.current?.id == song.id,
-              onTap: () {
-                FocusScope.of(context).unfocus();
-                // La suite est la liste entière, même après une recherche.
-                final queue = _library.sorted;
-                widget.playback.playFrom(queue, queue.indexOf(song));
-              },
-            );
-          },
-        ),
+        listenable: _library,
+        builder:
+            (context, _) => Column(
+              children: [
+                _TopBar(
+                  count:
+                      _library.status == LibraryStatus.ready
+                          ? _library.visible.length
+                          : null,
+                  onSettings:
+                      () => showSettings(
+                        context,
+                        theme: _services.theme,
+                        update: _services.update,
+                      ),
+                ),
+                UpdateBanner(update: _services.update),
+                Expanded(child: _body(context)),
+              ],
+            ),
+      ),
+    ),
+    bottomNavigationBar: const PlayerBar(),
+  );
+
+  Widget _body(BuildContext context) => switch (_library.status) {
+    LibraryStatus.loading => const Center(child: CircularProgressIndicator()),
+    LibraryStatus.needsPermission => Message(
+      title: 'Accès à ta musique',
+      body:
+          _library.refused
+              ? "Android bloque l'accès. Dans les réglages, ouvre "
+                  'Autorisations, puis autorise la musique.'
+              : "L'app a besoin de lire les fichiers audio du téléphone "
+                  'pour afficher ton dossier Music.',
+      action: _library.refused ? 'Ouvrir les réglages' : "Autoriser l'accès",
+      onAction:
+          _library.refused ? _library.openSettings : _library.askPermission,
+    ),
+    LibraryStatus.failed => Message(
+      title: 'Lecture du dossier impossible',
+      body: "Android n'a pas renvoyé la liste des fichiers.",
+      action: 'Réessayer',
+      onAction: _library.load,
+    ),
+    LibraryStatus.ready when _library.sorted.isEmpty => Message(
+      title: 'Aucun MP3',
+      body:
+          'Copie des fichiers .mp3 dans le dossier Music du '
+          'téléphone, puis actualise.',
+      action: 'Actualiser',
+      onAction: _library.load,
+    ),
+    LibraryStatus.ready => _content(context),
+  };
+
+  Widget _content(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DefaultTabController(
+      length: _tabs.length,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: _SearchField(library: _library, search: _search),
+          ),
+          TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.center,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+            labelStyle: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+            labelColor: scheme.primary,
+            unselectedLabelColor: scheme.onSurfaceVariant,
+            dividerColor: scheme.outlineVariant,
+            tabs: [for (final t in _tabs) Tab(text: t)],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                _Page<Song>(
+                  library: _library,
+                  items: _library.visible,
+                  extent: SongTile.extentOf(context),
+                  letterOf: (s) => letterOf(s.title),
+                  onClear: _clearSearch,
+                  itemBuilder: _song,
+                ),
+                _Page<SongGroup>(
+                  library: _library,
+                  items: _library.artists,
+                  extent: GroupTile.extentOf(context),
+                  letterOf: (g) => g.letter,
+                  onClear: _clearSearch,
+                  itemBuilder:
+                      (context, g) => GroupTile(
+                        title: g.title,
+                        subtitle: songCount(g.songs.length),
+                        cover: g.songs.first,
+                        round: true,
+                        onTap: () => openGroup(context, g),
+                      ),
+                ),
+                _Page<SongGroup>(
+                  library: _library,
+                  items: _library.albums,
+                  extent: GroupTile.extentOf(context),
+                  letterOf: (g) => g.letter,
+                  onClear: _clearSearch,
+                  itemBuilder:
+                      (context, g) => GroupTile(
+                        title: g.title,
+                        subtitle: [
+                          if (g.subtitle.isNotEmpty) g.subtitle,
+                          songCount(g.songs.length),
+                        ].join(' · '),
+                        cover: g.songs.first,
+                        onTap: () => openGroup(context, g),
+                      ),
+                ),
+                _Playlists(query: _library.query),
+              ],
+            ),
+          ),
+        ],
       ),
     );
-    if (!showLetters) {
-      return Scrollbar(
-        controller: _scroll,
-        interactive: true,
-        thickness: 8,
-        radius: const Radius.circular(4),
-        child: list,
-      );
-    }
-    return AlphabetBar(
-      starts: _library.starts,
-      onLetter: (letter) {
-        final index = indexForLetter(_library.starts, letter);
-        if (index == null || !_scroll.hasClients) return;
-        _scroll.jumpTo(
-          (index * extent).clamp(0, _scroll.position.maxScrollExtent),
-        );
-      },
-      child: list,
+  }
+
+  Widget _song(BuildContext context, Song song) {
+    final playback = _services.playback;
+    return ListenableBuilder(
+      listenable: playback,
+      builder:
+          (context, _) => SongTile(
+            song: song,
+            current: playback.current?.id == song.id,
+            onLongPress: () => showSongActions(context, song),
+            onTap: () {
+              FocusScope.of(context).unfocus();
+              // La suite est la liste entière, même après une recherche.
+              final queue = _library.sorted;
+              playback.playFrom(queue, queue.indexOf(song));
+            },
+          ),
     );
   }
+
+  Future<void> _clearSearch() async {
+    _search.clear();
+    _library.setQuery('');
+  }
+}
+
+/// Un onglet : choix du tri, puis la liste.
+class _Page<T> extends StatelessWidget {
+  const _Page({
+    required this.library,
+    required this.items,
+    required this.extent,
+    required this.letterOf,
+    required this.itemBuilder,
+    required this.onClear,
+  });
+
+  final LibraryController library;
+  final List<T> items;
+  final double extent;
+  final String Function(T) letterOf;
+  final Widget Function(BuildContext, T) itemBuilder;
+  final Future<void> Function() onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final searching = library.query.trim().isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+          child: _SortChips(library: library),
+        ),
+        Expanded(
+          child:
+              items.isEmpty
+                  ? Message(
+                    title: 'Aucun résultat',
+                    body:
+                        'Rien ici ne correspond à '
+                        '« ${library.query.trim()} ».',
+                    action: 'Effacer la recherche',
+                    onAction: onClear,
+                  )
+                  : IndexedList<T>(
+                    items: items,
+                    extent: extent,
+                    itemBuilder: itemBuilder,
+                    onRefresh: library.load,
+                    resetKey: (library.sort, library.query),
+                    letterOf:
+                        library.sort == SortMode.title && !searching
+                            ? letterOf
+                            : null,
+                  ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Playlists extends StatelessWidget {
+  const _Playlists({required this.query});
+
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    final playlists = Services.of(context).playlists;
+    final scheme = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: playlists,
+      builder: (context, _) {
+        final shown = searchEntries(playlists.playlists, query, (p) => p.name);
+        final searching = query.trim().isNotEmpty;
+        return ListView.builder(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          itemExtent: GroupTile.extentOf(context),
+          itemCount: shown.length + (searching ? 0 : 1),
+          itemBuilder: (context, i) {
+            if (i == shown.length) {
+              return GroupTile(
+                title: 'Nouvelle playlist',
+                subtitle: 'Choisis un nom, puis tes morceaux',
+                leading: _icon(Icons.add, scheme),
+                onTap: () async {
+                  final name = await askPlaylistName(context);
+                  if (name == null || !context.mounted) return;
+                  openPlaylist(context, playlists.create(name).id);
+                },
+              );
+            }
+            final playlist = shown[i];
+            final songs = playlists.songsOf(playlist.id);
+            return GroupTile(
+              title: playlist.name,
+              subtitle: songCount(songs.length),
+              cover: songs.firstOrNull,
+              leading:
+                  playlist.isFavorites ? _icon(Icons.favorite, scheme) : null,
+              onTap: () => openPlaylist(context, playlist.id),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _icon(IconData icon, ColorScheme scheme) => Container(
+    width: 52,
+    height: 52,
+    decoration: BoxDecoration(
+      color: scheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Icon(icon, color: scheme.primary),
+  );
 }
 
 class _TopBar extends StatelessWidget {
@@ -240,7 +366,7 @@ class _TopBar extends StatelessWidget {
                 ),
                 if (count case final count?)
                   Text(
-                    count > 1 ? '$count titres' : '$count titre',
+                    songCount(count),
                     style: TextStyle(color: scheme.onSurfaceVariant),
                   ),
               ],
@@ -257,118 +383,69 @@ class _TopBar extends StatelessWidget {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.library,
-    required this.search,
-    required this.onChanged,
-    required this.onSort,
-  });
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.library, required this.search});
 
   final LibraryController library;
   final TextEditingController search;
-  final ValueChanged<String> onChanged;
-  final ValueChanged<SortMode> onSort;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: search,
+    onChanged: library.setQuery,
+    textInputAction: TextInputAction.search,
+    decoration: InputDecoration(
+      hintText: 'Titre, artiste ou album',
+      filled: true,
+      fillColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+      prefixIcon: const Icon(Icons.search),
+      suffixIcon:
+          library.query.isEmpty
+              ? null
+              : IconButton(
+                tooltip: 'Effacer la recherche',
+                icon: const Icon(Icons.close),
+                onPressed: () {
+                  search.clear();
+                  library.setQuery('');
+                },
+              ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+    ),
+  );
+}
+
+class _SortChips extends StatelessWidget {
+  const _SortChips({required this.library});
+
+  final LibraryController library;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: search,
-            onChanged: onChanged,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: 'Titre ou artiste',
-              filled: true,
-              fillColor: scheme.surfaceContainerHigh,
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: library.query.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Effacer la recherche',
-                      icon: const Icon(Icons.close),
-                      onPressed: () {
-                        search.clear();
-                        onChanged('');
-                      },
-                    ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
-              ),
+    return Wrap(
+      spacing: 8,
+      children: [
+        for (final (mode, label) in const [
+          (SortMode.title, 'A à Z'),
+          (SortMode.recent, 'Ajoutés récemment'),
+        ])
+          ChoiceChip(
+            label: Text(label),
+            selected: library.sort == mode,
+            showCheckmark: false,
+            selectedColor: scheme.secondary,
+            labelStyle: TextStyle(
+              color:
+                  library.sort == mode ? scheme.onSecondary : scheme.onSurface,
             ),
+            side: BorderSide(color: scheme.outlineVariant),
+            onSelected: (_) => library.setSort(mode),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final (mode, label) in const [
-                (SortMode.title, 'A à Z'),
-                (SortMode.recent, 'Ajoutés récemment'),
-              ])
-                ChoiceChip(
-                  label: Text(label),
-                  selected: library.sort == mode,
-                  showCheckmark: false,
-                  selectedColor: scheme.secondary,
-                  labelStyle: TextStyle(
-                    color: library.sort == mode
-                        ? scheme.onSecondary
-                        : scheme.onSurface,
-                  ),
-                  side: BorderSide(color: scheme.outlineVariant),
-                  onSelected: (_) => onSort(mode),
-                ),
-            ],
-          ),
-        ],
-      ),
+      ],
     );
   }
-}
-
-class _Message extends StatelessWidget {
-  const _Message({
-    required this.title,
-    required this.body,
-    required this.action,
-    required this.onAction,
-  });
-
-  final String title;
-  final String body;
-  final String action;
-  final Future<void> Function() onAction;
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            children: [
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style:
-                    const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                body,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 20),
-              FilledButton(onPressed: onAction, child: Text(action)),
-            ],
-          ),
-        ),
-      );
 }

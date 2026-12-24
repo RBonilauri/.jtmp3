@@ -25,13 +25,14 @@ const _accents = {
 final _combining = RegExp('[\u0300-\u036f]');
 
 /// Minuscules sans accents, pour trier et chercher.
-String fold(String text) => text
-    .toLowerCase()
-    .split('')
-    .map((c) => _accents[c] ?? c)
-    .join()
-    .replaceAll(_combining, '')
-    .trim();
+String fold(String text) =>
+    text
+        .toLowerCase()
+        .split('')
+        .map((c) => _accents[c] ?? c)
+        .join()
+        .replaceAll(_combining, '')
+        .trim();
 
 /// Lettre de la barre de droite sous laquelle ranger [title].
 String letterOf(String title) {
@@ -44,39 +45,66 @@ String letterOf(String title) {
       : otherLetter;
 }
 
-List<Song> sortSongs(List<Song> songs, SortMode mode) {
+/// Trie [items] par titre, ou du plus récent au plus ancien.
+List<T> sortEntries<T>(
+  List<T> items,
+  SortMode mode, {
+  required String Function(T) title,
+  required String Function(T) letter,
+  required DateTime Function(T) date,
+  required String Function(T) id,
+}) {
   final keyed = [
-    for (final s in songs)
-      (song: s, rank: alphabet.indexOf(letterOf(s.title)), key: fold(s.title)),
+    for (final item in items)
+      (
+        item: item,
+        rank: alphabet.indexOf(letter(item)),
+        key: fold(title(item)),
+      ),
   ];
   keyed.sort((a, b) {
     if (mode == SortMode.recent) {
-      final byDate = b.song.addedAt.compareTo(a.song.addedAt);
+      final byDate = date(b.item).compareTo(date(a.item));
       if (byDate != 0) return byDate;
     }
     final byLetter = a.rank.compareTo(b.rank);
     if (byLetter != 0) return byLetter;
     final byTitle = a.key.compareTo(b.key);
-    return byTitle != 0 ? byTitle : a.song.id.compareTo(b.song.id);
+    return byTitle != 0 ? byTitle : id(a.item).compareTo(id(b.item));
   });
-  return [for (final k in keyed) k.song];
+  return [for (final k in keyed) k.item];
 }
 
-/// Morceaux dont le titre ou l'artiste contient tous les mots de [query].
-List<Song> searchSongs(List<Song> songs, String query) {
+List<Song> sortSongs(List<Song> songs, SortMode mode) => sortEntries(
+  songs,
+  mode,
+  title: (s) => s.title,
+  letter: (s) => letterOf(s.title),
+  date: (s) => s.addedAt,
+  id: (s) => s.id,
+);
+
+/// Éléments dont [text] contient tous les mots de [query].
+List<T> searchEntries<T>(List<T> items, String query, String Function(T) text) {
   final words = fold(query).split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
-  if (words.isEmpty) return songs;
-  return songs.where((s) {
-    final text = fold('${s.title} ${s.artist}');
-    return words.every(text.contains);
+  if (words.isEmpty) return items;
+  return items.where((item) {
+    final folded = fold(text(item));
+    return words.every(folded.contains);
   }).toList();
 }
 
-/// Position du premier morceau de chaque lettre, liste triée par titre.
-Map<String, int> letterStarts(List<Song> sorted) {
+/// Recherche dans le titre, l'artiste et l'album.
+List<Song> searchSongs(List<Song> songs, String query) =>
+    searchEntries(songs, query, (s) => '${s.title} ${s.artist} ${s.album}');
+
+/// Position du premier élément de chaque lettre, liste triée par titre.
+Map<String, int> letterStarts(Iterable<String> letters) {
   final starts = <String, int>{};
-  for (var i = 0; i < sorted.length; i++) {
-    starts.putIfAbsent(letterOf(sorted[i].title), () => i);
+  var i = 0;
+  for (final letter in letters) {
+    starts.putIfAbsent(letter, () => i);
+    i++;
   }
   return starts;
 }

@@ -1,30 +1,42 @@
+import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:just_audio_background/just_audio_background.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'data/audio_playback.dart';
+import 'data/cover_store.dart';
 import 'data/github_update_source.dart';
 import 'data/library_controller.dart';
 import 'data/music_source.dart';
-import 'data/playback.dart';
+import 'data/playlist_controller.dart';
 import 'data/theme_setting.dart';
 import 'data/update_controller.dart';
 import 'ui/app.dart';
+import 'ui/services.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await JustAudioBackground.init(
-    androidNotificationChannelId: 'fr.pickles.jtmp3.lecture',
-    androidNotificationChannelName: 'Lecture en cours',
-    androidNotificationIcon: 'drawable/ic_notification',
-    androidNotificationOngoing: true,
+  final handler = await AudioService.init(
+    builder: MusicHandler.new,
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'fr.pickles.jtmp3.lecture',
+      androidNotificationChannelName: 'Lecture en cours',
+      androidNotificationIcon: 'drawable/ic_notification',
+      androidNotificationOngoing: true,
+    ),
   );
   final prefs = await SharedPreferences.getInstance();
+  final library = LibraryController(AndroidMusicSource(), prefs);
+  final covers = AndroidCoverStore();
   runApp(
     JtMp3App(
-      library: LibraryController(AndroidMusicSource(), prefs),
-      playback: AudioPlayback(),
-      theme: ThemeSetting(prefs),
-      update: UpdateController(GitHubUpdateSource()),
+      services: Services(
+        library: library,
+        playlists: PlaylistController(prefs, library),
+        playback: AudioPlayback(handler, covers),
+        covers: covers,
+        theme: ThemeSetting(prefs),
+        update: UpdateController(GitHubUpdateSource()),
+      ),
     ),
   );
 }

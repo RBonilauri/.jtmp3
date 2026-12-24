@@ -1,42 +1,29 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/library_controller.dart';
-import '../data/playback.dart';
-import '../data/theme_setting.dart';
-import '../data/update_controller.dart';
 import 'home_screen.dart';
+import 'services.dart';
 
 class JtMp3App extends StatelessWidget {
-  const JtMp3App({
-    super.key,
-    required this.library,
-    required this.playback,
-    required this.theme,
-    required this.update,
-  });
+  const JtMp3App({super.key, required this.services});
 
-  final LibraryController library;
-  final Playback playback;
-  final ThemeSetting theme;
-  final UpdateController update;
+  final Services services;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-        valueListenable: theme,
-        builder: (context, mode, _) => MaterialApp(
-          title: '.jtmp3',
-          debugShowCheckedModeBanner: false,
-          theme: _theme(_light),
-          darkTheme: _theme(_dark),
-          themeMode: mode,
-          home: HomeScreen(
-            library: library,
-            playback: playback,
-            theme: theme,
-            update: update,
+  Widget build(BuildContext context) => ServicesScope(
+    services: services,
+    child: ValueListenableBuilder(
+      valueListenable: services.theme,
+      builder:
+          (context, mode, _) => MaterialApp(
+            title: '.jtmp3',
+            debugShowCheckedModeBanner: false,
+            theme: _theme(_light),
+            darkTheme: _theme(_dark),
+            themeMode: mode,
+            home: const HomeScreen(),
           ),
-        ),
-      );
+    ),
+  );
 }
 
 const _light = ColorScheme(
@@ -70,9 +57,9 @@ const _dark = ColorScheme(
 );
 
 ThemeData _theme(ColorScheme scheme) => ThemeData(
-      colorScheme: scheme,
-      scaffoldBackgroundColor: scheme.surface,
-      bottomSheetTheme: BottomSheetThemeData(backgroundColor: scheme.surface),
-      snackBarTheme:
-          const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-    );
+  colorScheme: scheme,
+  scaffoldBackgroundColor: scheme.surface,
+  sliderTheme: SliderThemeData(inactiveTrackColor: scheme.outlineVariant),
+  bottomSheetTheme: BottomSheetThemeData(backgroundColor: scheme.surface),
+  snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+);

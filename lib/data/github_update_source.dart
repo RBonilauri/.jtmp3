@@ -17,9 +17,9 @@ class GitHubUpdateSource implements UpdateSource {
 
   @override
   Future<String> latestReleaseJson() async {
-    final response = await http.get(_latest, headers: {
-      'Accept': 'application/vnd.github+json'
-    }).timeout(const Duration(seconds: 10));
+    final response = await http
+        .get(_latest, headers: {'Accept': 'application/vnd.github+json'})
+        .timeout(const Duration(seconds: 10));
     if (response.statusCode != 200) {
       throw HttpException('HTTP ${response.statusCode}');
     }

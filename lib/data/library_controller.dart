@@ -3,15 +3,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/library_index.dart';
 import '../core/song.dart';
+import '../core/song_group.dart';
 import 'music_source.dart';
 
 enum LibraryStatus { loading, needsPermission, ready, failed }
 
 class LibraryController extends ChangeNotifier {
   LibraryController(this._source, this._prefs)
-      : _sort = _prefs.getString(_sortKey) == SortMode.recent.name
-            ? SortMode.recent
-            : SortMode.title;
+    : _sort =
+          _prefs.getString(_sortKey) == SortMode.recent.name
+              ? SortMode.recent
+              : SortMode.title;
 
   static const _sortKey = 'sort';
 
@@ -32,7 +34,11 @@ class LibraryController extends ChangeNotifier {
 
   /// Les morceaux affichés, après recherche.
   List<Song> visible = const [];
-  Map<String, int> starts = const {};
+
+  List<SongGroup> _artists = const [];
+  List<SongGroup> _albums = const [];
+  List<SongGroup> artists = const [];
+  List<SongGroup> albums = const [];
 
   SortMode get sort => _sort;
   String get query => _query;
@@ -43,6 +49,8 @@ class LibraryController extends ChangeNotifier {
         status = LibraryStatus.needsPermission;
       } else {
         _all = await _source.songs();
+        _artists = artistsOf(_all);
+        _albums = albumsOf(_all);
         _resort();
         status = LibraryStatus.ready;
       }
@@ -71,13 +79,20 @@ class LibraryController extends ChangeNotifier {
 
   void setQuery(String query) {
     _query = query;
-    visible = searchSongs(sorted, query);
+    _filter();
     notifyListeners();
   }
 
   void _resort() {
     sorted = sortSongs(_all, _sort);
-    starts = _sort == SortMode.title ? letterStarts(sorted) : const {};
+    _artists = sortGroups(_artists, _sort);
+    _albums = sortGroups(_albums, _sort);
+    _filter();
+  }
+
+  void _filter() {
     visible = searchSongs(sorted, _query);
+    artists = searchEntries(_artists, _query, (g) => g.title);
+    albums = searchEntries(_albums, _query, (g) => '${g.title} ${g.subtitle}');
   }
 }

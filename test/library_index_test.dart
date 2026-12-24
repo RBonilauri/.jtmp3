@@ -3,13 +3,13 @@ import 'package:jtmp3/core/library_index.dart';
 import 'package:jtmp3/core/song.dart';
 
 Song song(String title, {String artist = '', int day = 1}) => Song(
-      id: title,
-      title: title,
-      artist: artist,
-      uri: 'content://$title',
-      addedAt: DateTime(2026, 1, day),
-      duration: Duration.zero,
-    );
+  id: title,
+  title: title,
+  artist: artist,
+  uri: 'content://$title',
+  addedAt: DateTime(2026, 1, day),
+  duration: Duration.zero,
+);
 
 List<String> titles(List<Song> songs) => [for (final s in songs) s.title];
 
@@ -57,7 +57,7 @@ void main() {
   });
 
   test('une lettre absente mène à la suivante, sinon à la dernière', () {
-    final starts = letterStarts([song('Avion'), song('Bus'), song('Moto')]);
+    final starts = letterStarts(['A', 'B', 'M']);
     expect(starts, {'A': 0, 'B': 1, 'M': 2});
     expect(indexForLetter(starts, 'C'), 2);
     expect(indexForLetter(starts, 'Z'), 2);

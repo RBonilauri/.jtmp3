@@ -7,14 +7,13 @@ Future<void> showSettings(
   BuildContext context, {
   required ThemeSetting theme,
   required UpdateController update,
-}) =>
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => SettingsSheet(theme: theme, update: update),
-    );
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  showDragHandle: true,
+  builder: (_) => SettingsSheet(theme: theme, update: update),
+);
 
 /// Options : affichage et version de l'app.
 class SettingsSheet extends StatelessWidget {
@@ -43,58 +42,69 @@ class SettingsSheet extends StatelessWidget {
             const SizedBox(height: 10),
             ValueListenableBuilder(
               valueListenable: theme,
-              builder: (context, mode, _) => SegmentedButton<ThemeMode>(
-                showSelectedIcon: false,
-                style: SegmentedButton.styleFrom(
-                  selectedBackgroundColor: scheme.secondary,
-                  selectedForegroundColor: scheme.onSecondary,
-                ),
-                segments: const [
-                  ButtonSegment(value: ThemeMode.system, label: Text('Auto')),
-                  ButtonSegment(value: ThemeMode.light, label: Text('Jour')),
-                  ButtonSegment(value: ThemeMode.dark, label: Text('Nuit')),
-                ],
-                selected: {mode},
-                onSelectionChanged: (s) => theme.choose(s.first),
-              ),
+              builder:
+                  (context, mode, _) => SegmentedButton<ThemeMode>(
+                    showSelectedIcon: false,
+                    style: SegmentedButton.styleFrom(
+                      selectedBackgroundColor: scheme.secondary,
+                      selectedForegroundColor: scheme.onSecondary,
+                    ),
+                    segments: const [
+                      ButtonSegment(
+                        value: ThemeMode.system,
+                        label: Text('Auto'),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.light,
+                        label: Text('Jour'),
+                      ),
+                      ButtonSegment(value: ThemeMode.dark, label: Text('Nuit')),
+                    ],
+                    selected: {mode},
+                    onSelectionChanged: (s) => theme.choose(s.first),
+                  ),
             ),
             const SizedBox(height: 28),
             ListenableBuilder(
               listenable: update,
-              builder: (context, _) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('Version ${update.version}', style: section),
-                  if (update.message case final message?) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      message,
-                      style: TextStyle(color: scheme.onSurfaceVariant),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  if (update.available case final release?)
-                    FilledButton(
-                      onPressed: update.downloading
-                          ? null
-                          : () {
-                              // La bannière de l'accueil montre l'avancement.
-                              Navigator.of(context).pop();
-                              update.install();
-                            },
-                      child: Text('Installer la version ${release.version}'),
-                    )
-                  else
-                    OutlinedButton(
-                      onPressed: update.checking ? null : update.check,
-                      child: Text(
-                        update.checking
-                            ? 'Vérification…'
-                            : 'Vérifier les mises à jour',
-                      ),
-                    ),
-                ],
-              ),
+              builder:
+                  (context, _) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('Version ${update.version}', style: section),
+                      if (update.message case final message?) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          message,
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      if (update.available case final release?)
+                        FilledButton(
+                          onPressed:
+                              update.downloading
+                                  ? null
+                                  : () {
+                                    // La bannière de l'accueil montre l'avancement.
+                                    Navigator.of(context).pop();
+                                    update.install();
+                                  },
+                          child: Text(
+                            'Installer la version ${release.version}',
+                          ),
+                        )
+                      else
+                        OutlinedButton(
+                          onPressed: update.checking ? null : update.check,
+                          child: Text(
+                            update.checking
+                                ? 'Vérification…'
+                                : 'Vérifier les mises à jour',
+                          ),
+                        ),
+                    ],
+                  ),
             ),
           ],
         ),
