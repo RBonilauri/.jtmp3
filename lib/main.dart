@@ -11,11 +11,13 @@ import 'data/library_controller.dart';
 import 'data/music_source.dart';
 import 'data/natif.dart';
 import 'data/playlist_controller.dart';
+import 'data/sound_analysis.dart';
 import 'data/tag_editor.dart';
 import 'data/tag_files.dart';
 import 'data/theme_setting.dart';
 import 'data/trash.dart';
 import 'data/update_controller.dart';
+import 'data/visualizer_setting.dart';
 import 'ui/app.dart';
 import 'ui/services.dart';
 
@@ -52,6 +54,8 @@ Future<void> main() async {
         trash: Trash(source, files, library, playback),
         widget: widget,
         theme: ThemeSetting(prefs),
+        visualizer: VisualizerSetting(prefs),
+        sound: SoundAnalysis(AndroidSoundSource()),
         update: UpdateController(GitHubUpdateSource()),
       ),
     ),

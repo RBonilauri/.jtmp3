@@ -19,6 +19,10 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - name: Vérifier l'analyse du son
+        run: |
+          javac -d sound packages/jtmp3_natif/android/src/main/java/fr/pickles/jtmp3/natif/SoundAnalyzer.java tool/SoundCheck.java
+          java -cp sound SoundCheck
 
   apk:
     needs: test

@@ -90,6 +90,8 @@ class AudioPlayback extends Playback {
   @override
   final ValueNotifier<Duration> position = ValueNotifier(Duration.zero);
   @override
+  Duration get now => _player.position;
+  @override
   final ValueNotifier<String?> error = ValueNotifier(null);
 
   @override

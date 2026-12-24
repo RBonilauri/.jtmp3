@@ -3,10 +3,13 @@ package fr.pickles.jtmp3.natif;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -18,6 +21,7 @@ import io.flutter.plugin.common.MethodChannel;
 public class NatifPlugin implements FlutterPlugin, MethodChannel.MethodCallHandler {
     private static final ExecutorService WORK = Executors.newFixedThreadPool(2);
     private static final ExecutorService WIDGET = Executors.newSingleThreadExecutor();
+    private static final ExecutorService SOUND = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     /** Canal vers Flutter une fois la dernière liste retrouvée. */
@@ -26,6 +30,9 @@ public class NatifPlugin implements FlutterPlugin, MethodChannel.MethodCallHandl
 
     private Context context;
     private MethodChannel channel;
+    /** Images du visualizer, envoyées à Flutter au fil de l'analyse. */
+    private MethodChannel sound;
+    private SoundReader reader;
 
     /** Transmet un bouton du widget ; faux si Flutter n'est pas encore prêt. */
     static boolean command(String name) {
@@ -42,11 +49,13 @@ public class NatifPlugin implements FlutterPlugin, MethodChannel.MethodCallHandl
         context = binding.getApplicationContext();
         channel = new MethodChannel(binding.getBinaryMessenger(), "fr.pickles.jtmp3/natif");
         channel.setMethodCallHandler(this);
+        sound = new MethodChannel(binding.getBinaryMessenger(), "fr.pickles.jtmp3/son");
     }
 
     @Override
     public void onDetachedFromEngine(FlutterPluginBinding binding) {
         channel.setMethodCallHandler(null);
+        stopSound();
         if (ready == channel) ready = null;
         WIDGET.execute(() -> PlayerWidget.stopped(context));
     }
@@ -78,6 +87,14 @@ public class NatifPlugin implements FlutterPlugin, MethodChannel.MethodCallHandl
                 result.success(null);
                 break;
             }
+            case "soundStart":
+                startSound(call.argument("token"), call.argument("uri"), call.argument("first"));
+                result.success(null);
+                break;
+            case "soundStop":
+                stopSound();
+                result.success(null);
+                break;
             case "ready":
                 ready = channel;
                 result.success(waiting);
@@ -94,5 +111,34 @@ public class NatifPlugin implements FlutterPlugin, MethodChannel.MethodCallHandl
             default:
                 result.notImplemented();
         }
+    }
+
+    private void startSound(int token, String uri, int first) {
+        stopSound();
+        MethodChannel to = sound;
+        reader = new SoundReader(context, Uri.parse(uri), first, new SoundReader.Listener() {
+            @Override
+            public void frames(int start, byte[] data) {
+                Map<String, Object> message = new HashMap<>();
+                message.put("token", token);
+                message.put("first", start);
+                message.put("data", data);
+                MAIN.post(() -> to.invokeMethod("frames", message));
+            }
+
+            @Override
+            public void end(boolean ok) {
+                Map<String, Object> message = new HashMap<>();
+                message.put("token", token);
+                message.put("ok", ok);
+                MAIN.post(() -> to.invokeMethod("end", message));
+            }
+        });
+        SOUND.execute(reader);
+    }
+
+    private void stopSound() {
+        if (reader != null) reader.cancel();
+        reader = null;
     }
 }

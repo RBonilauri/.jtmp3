@@ -5,10 +5,12 @@ import '../data/home_widget.dart';
 import '../data/library_controller.dart';
 import '../data/playback.dart';
 import '../data/playlist_controller.dart';
+import '../data/sound_analysis.dart';
 import '../data/tag_editor.dart';
 import '../data/theme_setting.dart';
 import '../data/trash.dart';
 import '../data/update_controller.dart';
+import '../data/visualizer_setting.dart';
 
 /// Tout ce dont les écrans ont besoin.
 class Services {
@@ -21,6 +23,8 @@ class Services {
     required this.trash,
     required this.widget,
     required this.theme,
+    required this.visualizer,
+    required this.sound,
     required this.update,
   });
 
@@ -32,6 +36,8 @@ class Services {
   final Trash trash;
   final HomeWidget widget;
   final ThemeSetting theme;
+  final VisualizerSetting visualizer;
+  final SoundAnalysis sound;
   final UpdateController update;
 
   static Services of(BuildContext context) =>

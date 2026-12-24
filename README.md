@@ -11,6 +11,10 @@ App Android (Flutter) qui lit les MP3 du dossier Music du téléphone : morceaux
 
 `lib/core/id3.dart` lit et écrit les étiquettes ID3 2.2, 2.3 et 2.4 ; tout ce qui n'est pas modifié est recopié tel quel, et une étiquette abîmée est refusée. `tool/android/TagFiles.java` écrit dans le fichier : si sa taille change, une copie complète est d'abord faite dans l'app, pour réparer une écriture coupée. `lib/data/tag_editor.dart` garde de quoi annuler les 30 dernières modifications.
 
+## Visualizer
+
+`SoundReader.java` décode le MP3 à côté de la lecture (pas de micro, aucune autorisation) et `SoundAnalyzer.java` y cherche batterie, basse, accords et mélodie 50 fois par seconde. `lib/core/sound_track.dart` relit ces images et `lib/ui/visualizer_painter.dart` les dessine. `tool/SoundCheck.java` vérifie l'analyse sur un morceau fabriqué.
+
 ## Livrer une version
 
 Monter le numéro dans `VERSION`, puis envoyer sur `main`. La CI teste, compile et publie une Release avec `jtmp3.apk`. L'app la détecte et propose « Mettre à jour ».

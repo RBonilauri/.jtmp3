@@ -15,6 +15,9 @@ abstract class Playback extends ChangeNotifier {
   bool get playing;
   PlayMode get mode;
   ValueListenable<Duration> get position;
+
+  /// Position exacte, pour les images qui suivent le son.
+  Duration get now;
   Duration get duration;
 
   /// Message à montrer si un fichier est illisible, sinon `null`.

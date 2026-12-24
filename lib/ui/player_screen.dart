@@ -2,12 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/play_order.dart';
 import '../core/song.dart';
-import 'cover.dart';
 import 'edit_screen.dart';
 import 'player_controls.dart';
 import 'queue_sheet.dart';
 import 'services.dart';
 import 'song_actions.dart';
+import 'visualizer.dart';
 
 Future<void> openPlayer(BuildContext context) {
   FocusScope.of(context).unfocus();
@@ -58,6 +58,22 @@ class PlayerScreen extends StatelessWidget {
                           icon: const Icon(Icons.keyboard_arrow_down),
                         ),
                         const Spacer(),
+                        ListenableBuilder(
+                          listenable: services.visualizer,
+                          builder: (context, _) {
+                            final on = services.visualizer.on;
+                            return IconButton(
+                              tooltip:
+                                  on
+                                      ? 'Voir la pochette'
+                                      : 'Voir le visualizer',
+                              isSelected: on,
+                              onPressed: services.visualizer.toggle,
+                              selectedIcon: const Icon(Icons.image_outlined),
+                              icon: const Icon(Icons.graphic_eq),
+                            );
+                          },
+                        ),
                         IconButton(
                           tooltip: 'Modifier les infos',
                           onPressed: () => openEditor(context, [song]),
@@ -84,10 +100,7 @@ class PlayerScreen extends StatelessWidget {
   Widget _body(BuildContext context, Song song) => LayoutBuilder(
     builder: (context, box) {
       final cover = Center(
-        child: AspectRatio(
-          aspectRatio: 1,
-          child: Cover(song: song, large: true, radius: 20),
-        ),
+        child: AspectRatio(aspectRatio: 1, child: VisualizerCover(song: song)),
       );
       final controls = _Controls(song: song);
       if (box.maxWidth > box.maxHeight) {

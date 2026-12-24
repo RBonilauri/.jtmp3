@@ -15,15 +15,19 @@ import 'package:jtmp3/data/home_widget.dart';
 import 'package:jtmp3/data/library_controller.dart';
 import 'package:jtmp3/data/playback.dart';
 import 'package:jtmp3/data/playlist_controller.dart';
+import 'package:jtmp3/data/sound_analysis.dart';
 import 'package:jtmp3/data/tag_editor.dart';
 import 'package:jtmp3/data/theme_setting.dart';
 import 'package:jtmp3/data/trash.dart';
 import 'package:jtmp3/data/update_controller.dart';
+import 'package:jtmp3/data/visualizer_setting.dart';
 import 'package:jtmp3/ui/app.dart';
 import 'package:jtmp3/ui/services.dart';
+import 'package:jtmp3/ui/visualizer_painter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support_natif.dart';
+import 'support_sound.dart';
 import 'support_tags.dart';
 
 String releaseJson(int build, [String version = '1.2.0']) =>
@@ -74,6 +78,8 @@ class FakePlayback extends Playback {
   final ValueNotifier<String?> error = ValueNotifier(null);
   @override
   Duration get duration => current?.duration ?? Duration.zero;
+  @override
+  Duration get now => position.value;
 
   Future<void> _set(void Function() change) async {
     change();
@@ -188,6 +194,7 @@ Future<FakePlayback> pump(
   FakePhone? source,
   FakeUpdates? updates,
   FakeNatif? natif,
+  FakeSound? sound,
   Brightness brightness = Brightness.dark,
   double textScale = 1,
 }) async {
@@ -215,6 +222,8 @@ Future<FakePlayback> pump(
           trash: Trash(phone, phone, library, playback),
           widget: HomeWidget(natif ?? FakeNatif(), playback, FakeCovers()),
           theme: ThemeSetting(prefs),
+          visualizer: VisualizerSetting(prefs),
+          sound: SoundAnalysis(sound ?? FakeSound()),
           update: UpdateController(
             updates ?? FakeUpdates(),
             build: 5,
@@ -911,6 +920,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Corbeille vide'), findsOneWidget);
     expect(phone.seen.length, songs.length);
+  });
+
+  testWidgets('visualizer à la place de la pochette', (tester) async {
+    final sound = FakeSound();
+    final playback = await pump(tester, sound: sound);
+    await playback.playFrom(songs, 0);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('open-player')));
+    await tester.pumpAndSettle();
+    expect(sound.started, isEmpty);
+
+    await tester.tap(find.byTooltip('Voir le visualizer'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(sound.started, hasLength(1));
+    sound.send(0, loudFrames(500));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Partition'), findsOneWidget);
+    final painting = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is VisualizerPainter,
+    );
+    expect(painting, findsOneWidget);
+
+    // Glisser à gauche : le suivant ; à droite : retour, puis le dernier.
+    final cover = find.byKey(const Key('cover'));
+    await tester.fling(cover, const Offset(-200, 0), 900);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Scène'), findsOneWidget);
+    await tester.fling(cover, const Offset(200, 0), 900);
+    await tester.fling(cover, const Offset(200, 0), 900);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Spirale'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(VisualizerSetting(prefs).on, isTrue);
+    expect(VisualizerSetting(prefs).style, VisualizerStyle.spiral);
+
+    // En pause plus rien ne bouge ; toucher rend la pochette.
+    await playback.toggle();
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    await tester.tap(cover);
+    await tester.pumpAndSettle();
+    expect(painting, findsNothing);
+    expect(sound.stops, 1);
   });
 
   testWidgets('ajout du widget, ou marche à suivre', (tester) async {
