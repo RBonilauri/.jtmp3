@@ -257,43 +257,48 @@ class Cleaner extends ChangeNotifier {
     ];
     final doubtful = [...left.where((s) => !_nameOf(s).sure)];
     final others = [...left.where((s) => _nameOf(s).sure)];
-    var failures = 0;
     var n = 0;
     for (final song in [...doubtful, ...others]) {
       if (!searching) break;
-      final name = _nameOf(song);
-      try {
-        final json = await _search.search(
-          searchQuery(name.title, name.artist, swap: !name.sure),
-        );
-        _found[_key(song)] = bestMatch(
-          json,
-          title: name.title,
-          artist: name.artist,
-          duration: song.duration,
-        );
-        failures = 0;
-        if (++n % 10 == 0) _saveFound();
-        // Relire 1 600 propositions à chaque seconde ferait ramer l'écran.
-        if (n % 5 == 0) {
-          _refresh();
-        } else {
-          notifyListeners();
-        }
-      } catch (e) {
-        debugPrint('Recherche : $e');
-        if (++failures == 3) {
-          problem =
-              'Internet ne répond pas. La recherche reprendra où elle '
-              "s'est arrêtée.";
-          break;
-        }
-        await Future<void>.delayed(Duration(seconds: failures));
+      if (!await _searchOne(song)) {
+        problem =
+            'Internet ne répond pas. La recherche reprendra où elle '
+            "s'est arrêtée.";
+        break;
+      }
+      if (++n % 10 == 0) _saveFound();
+      // Relire 1 600 propositions à chaque seconde ferait ramer l'écran.
+      if (n % 5 == 0) {
+        _refresh();
+      } else {
+        notifyListeners();
       }
     }
     searching = false;
     _saveFound();
     _refresh();
+  }
+
+  /// Trois essais. Faux si internet ne répond pas.
+  Future<bool> _searchOne(Song song) async {
+    final name = _nameOf(song);
+    for (var attempt = 1; ; attempt++) {
+      try {
+        _found[_key(song)] = bestMatch(
+          await _search.search(
+            searchQuery(name.title, name.artist, swap: !name.sure),
+          ),
+          title: name.title,
+          artist: name.artist,
+          duration: song.duration,
+        );
+        return true;
+      } catch (e) {
+        debugPrint('Recherche : $e');
+        if (attempt == 3) return false;
+        await Future<void>.delayed(Duration(seconds: attempt));
+      }
+    }
   }
 
   void pauseSearch() {
