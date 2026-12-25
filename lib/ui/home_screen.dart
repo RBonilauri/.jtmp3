@@ -18,6 +18,7 @@ import 'player_bar.dart';
 import 'selection.dart';
 import 'services.dart';
 import 'settings_sheet.dart';
+import 'stats_screen.dart';
 import 'song_actions.dart';
 import 'song_tile.dart';
 import 'update_banner.dart';
@@ -568,6 +569,11 @@ class _TopBar extends StatelessWidget {
                   ),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: 'Stats',
+            onPressed: () => openStats(context),
+            icon: const Icon(Icons.bar_chart),
           ),
           IconButton(
             tooltip: 'Options',

@@ -7,6 +7,7 @@ import '../core/library_index.dart';
 import '../core/play_order.dart';
 import '../core/playlist.dart';
 import '../core/song.dart';
+import '../core/stats.dart';
 import 'library_controller.dart';
 import 'listening_log.dart';
 import 'playback.dart';
@@ -63,6 +64,11 @@ class Listening extends ChangeNotifier {
   DateTime _start = DateTime(2000);
   Duration _written = Duration.zero;
 
+  Map<String, int> _counts = const {};
+
+  /// Nombre d'écoutes depuis l'installation, journal compris.
+  int countOf(Song song) => _counts[song.id] ?? 0;
+
   List<Song> songsOf(AutoPlaylist playlist) => _songs[playlist] ?? const [];
 
   void _onPosition() {
@@ -89,9 +95,7 @@ class Listening extends ChangeNotifier {
     }
     _listened += step;
     if (_counted) return;
-    final half = _playback.duration ~/ 2;
-    const enough = Duration(seconds: 30);
-    if (_listened >= enough || (half > Duration.zero && _listened >= half)) {
+    if (_listened >= neededFor(_playback.duration)) {
       _counted = true;
       _count(item.song);
       _write();
@@ -170,6 +174,7 @@ class Listening extends ChangeNotifier {
         if (lookup.findRenamed(h.ref) case final song?) (heard: h, song: song),
     ];
     final ids = {for (final f in found) f.song.id};
+    _counts = {for (final f in found) f.song.id: f.heard.count};
     final most = [...found]..sort((a, b) {
       final byCount = b.heard.count - a.heard.count;
       return byCount != 0 ? byCount : b.heard.last.compareTo(a.heard.last);

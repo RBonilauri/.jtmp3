@@ -18,6 +18,7 @@ import 'data/playlist_controller.dart';
 import 'data/sleep_timer.dart';
 import 'data/sound_analysis.dart';
 import 'data/sound_effects.dart';
+import 'data/stats.dart';
 import 'data/tag_editor.dart';
 import 'data/tag_files.dart';
 import 'data/theme_setting.dart';
@@ -55,6 +56,7 @@ Future<void> main() async {
     covers: covers,
   );
   final effects = SoundEffects(prefs, playback, natif);
+  final log = ListeningLog(natif);
   final widget = HomeWidget(natif, playback, covers);
   // La liste d'abord : un bouton du widget peut attendre de la relancer.
   LastSession(natif, playback, library).start().then((_) => widget.start());
@@ -69,7 +71,8 @@ Future<void> main() async {
         covers: covers,
         trash: Trash(source, files, library, playback),
         widget: widget,
-        listening: Listening(prefs, playback, library, ListeningLog(natif)),
+        listening: Listening(prefs, playback, library, log),
+        stats: Stats(log, library),
         effects: effects,
         sleep: SleepTimer(playback, effects),
         theme: ThemeSetting(prefs),

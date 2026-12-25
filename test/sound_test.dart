@@ -219,7 +219,8 @@ void main() {
     listen(10);
     await settle();
     await playback.toggle();
-    final found = await log.read();
+    await log.read();
+    final found = await ListeningLog(FakeNatif(dir: dir.path)).read();
     // « b » n'a duré qu'une seconde.
     expect(found.map((l) => l.id), ['a', 'c']);
     // Le premier signal, à 1 s, sert de point de départ.

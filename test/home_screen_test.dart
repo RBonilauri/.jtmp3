@@ -16,11 +16,13 @@ import 'package:jtmp3/data/cover_store.dart';
 import 'package:jtmp3/data/home_widget.dart';
 import 'package:jtmp3/data/library_controller.dart';
 import 'package:jtmp3/data/listening.dart';
+import 'package:jtmp3/data/listening_log.dart';
 import 'package:jtmp3/data/playback.dart';
 import 'package:jtmp3/data/playlist_controller.dart';
 import 'package:jtmp3/data/sleep_timer.dart';
 import 'package:jtmp3/data/sound_analysis.dart';
 import 'package:jtmp3/data/sound_effects.dart';
+import 'package:jtmp3/data/stats.dart';
 import 'package:jtmp3/data/tag_editor.dart';
 import 'package:jtmp3/data/theme_setting.dart';
 import 'package:jtmp3/data/trash.dart';
@@ -36,6 +38,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'cleaner_test.dart' show FakeSearch;
 import 'support_natif.dart';
 import 'support_sound.dart';
+import 'support_stats.dart';
 import 'support_tags.dart';
 
 String releaseJson(int build, [String version = '1.2.0']) =>
@@ -210,6 +213,7 @@ Future<FakePlayback> pump(
   FakeSound? sound,
   Brightness brightness = Brightness.dark,
   double textScale = 1,
+  List<Listen> listens = const [],
 }) async {
   tester.view.physicalSize = const Size(1160, 2576);
   tester.view.devicePixelRatio = 3;
@@ -245,6 +249,11 @@ Future<FakePlayback> pump(
           trash: Trash(phone, phone, library, playback),
           widget: HomeWidget(natif ?? FakeNatif(), playback, FakeCovers()),
           listening: Listening(prefs, playback, library),
+          stats: Stats(
+            FakeLog(listens),
+            library,
+            clock: () => DateTime(2026, 12, 25, 13),
+          ),
           effects: effects,
           sleep: SleepTimer(playback, effects),
           theme: ThemeSetting(prefs),
@@ -563,6 +572,81 @@ void main() {
     await shot(tester, 'album');
     expect(playback.queue.length, 30);
     expect(playback.queue.every((i) => i.song.album == 'Phares'), isTrue);
+  });
+
+  for (final scale in [1.0, 1.6]) {
+    testWidgets('stats : tous les écrans, texte x$scale', (tester) async {
+      await pump(tester, listens: fakeListens(songs), textScale: scale);
+      Future<void> see(String text) => tester.scrollUntilVisible(
+        find.text(text),
+        200,
+        scrollable:
+            find
+                .descendant(
+                  of: find.byType(ListView).last,
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+      );
+      Future<void> tapOn(String text) async {
+        await tester.tap(find.text(text).last);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.byTooltip('Stats'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cette semaine'), findsOneWidget);
+      await tapOn('Mois');
+      expect(find.text('Décembre 2026'), findsOneWidget);
+      await tester.tap(find.byTooltip('Période précédente'));
+      await tester.pumpAndSettle();
+      expect(find.text('Novembre 2026'), findsOneWidget);
+      await tapOn('Tout');
+      await see('Voir tout');
+      await tester.tap(find.text('Voir tout').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Classements'), findsOneWidget);
+      for (final tab in ['Morceaux', 'Albums', 'Styles', 'Artistes']) {
+        await tapOn(tab);
+      }
+      await tapOn('Par temps');
+      expect(find.text('Par écoutes'), findsOneWidget);
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      await see("Mes habitudes d'écoute");
+      await tapOn("Mes habitudes d'écoute");
+      expect(find.textContaining('Surtout le'), findsOneWidget);
+      await see('Le plus écouté en boucle');
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      await see('Rétro : novembre 2026');
+      await tapOn('Rétro : novembre 2026');
+      expect(find.text('Ton mois de novembre'), findsOneWidget);
+      while (find.text('Suivant').evaluate().isNotEmpty) {
+        await tapOn('Suivant');
+      }
+      expect(find.text('Ta plus grosse journée'), findsOneWidget);
+      await tapOn('Terminer');
+      expect(find.text('Rétro : novembre 2026'), findsOneWidget);
+    });
+  }
+
+  testWidgets("stats dans la page d'un artiste", (tester) async {
+    await pump(tester, listens: fakeListens(songs));
+    await tester.tap(find.text('Artistes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nora Velin'));
+    await tester.pumpAndSettle();
+    expect(find.text('de tes artistes'), findsOneWidget);
+    expect(find.textContaining('Première écoute le'), findsOneWidget);
+    expect(find.text('Tes plus écoutés'), findsOneWidget);
+  });
+
+  testWidgets('stats vides', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byTooltip('Stats'));
+    await tester.pumpAndSettle();
+    expect(find.text("Pas encore d'écoutes"), findsOneWidget);
   });
 
   testWidgets("albums dans la page d'un artiste", (tester) async {

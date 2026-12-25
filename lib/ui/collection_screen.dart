@@ -8,6 +8,7 @@ import '../core/song.dart';
 import '../core/song_group.dart';
 import '../data/library_controller.dart';
 import '../data/listening.dart';
+import 'artist_stats.dart';
 import 'cover.dart';
 import 'edit_run.dart';
 import 'group_tile.dart';
@@ -156,8 +157,25 @@ class GroupScreen extends StatelessWidget {
           above:
               now == null || now.kind != GroupKind.artist || now.unknown
                   ? null
-                  : _Albums(
-                    albums: albumsWith(now, library.allOf(GroupKind.album)),
+                  : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ArtistStats(artist: now),
+                      _Albums(
+                        albums: albumsWith(now, library.allOf(GroupKind.album)),
+                      ),
+                      ArtistTop(artist: now),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(20, 4, 20, 4),
+                        child: Text(
+                          'Morceaux',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
           empty: Message(
             title: 'Plus aucun morceau ici',
@@ -352,10 +370,6 @@ class _Albums extends StatelessWidget {
               );
             },
           ),
-        ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 4, 20, 4),
-          child: Text('Morceaux', style: section),
         ),
       ],
     );

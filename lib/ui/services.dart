@@ -10,6 +10,7 @@ import '../data/playlist_controller.dart';
 import '../data/sleep_timer.dart';
 import '../data/sound_analysis.dart';
 import '../data/sound_effects.dart';
+import '../data/stats.dart';
 import '../data/tag_editor.dart';
 import '../data/theme_setting.dart';
 import '../data/trash.dart';
@@ -28,6 +29,7 @@ class Services {
     required this.trash,
     required this.widget,
     required this.listening,
+    required this.stats,
     required this.effects,
     required this.sleep,
     required this.theme,
@@ -45,6 +47,7 @@ class Services {
   final Trash trash;
   final HomeWidget widget;
   final Listening listening;
+  final Stats stats;
   final SoundEffects effects;
   final SleepTimer sleep;
   final ThemeSetting theme;

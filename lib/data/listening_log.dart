@@ -60,14 +60,19 @@ class Listen {
 }
 
 /// Journal des écoutes, une par ligne, gardé sur le téléphone.
-class ListeningLog {
+class ListeningLog extends ChangeNotifier {
   ListeningLog(this._natif) {
     _open = _find();
   }
 
   final Natif _natif;
   late final Future<File?> _open;
+
+  /// Lectures et écritures à la suite, jamais ensemble.
   Future<void> _pending = Future.value();
+
+  /// Par instant de début, une fois le fichier lu.
+  Map<DateTime, Listen>? _all;
 
   Future<File?> _find() async {
     try {
@@ -93,24 +98,37 @@ class ListeningLog {
         } catch (e) {
           debugPrint("Journal d'écoute : $e");
         }
+        _all?[listen.start] = listen;
+        notifyListeners();
       });
 
-  /// Toutes les écoutes, de la plus ancienne à la plus récente.
+  /// Toutes les écoutes, dans l'ordre où elles ont commencé.
   Future<List<Listen>> read() async {
-    await _pending;
-    final file = await _open;
-    if (file == null || !await file.exists()) return const [];
-    final byStart = <DateTime, Listen>{};
-    for (final line in await file.readAsLines()) {
-      try {
-        final listen = Listen.fromJson(
-          jsonDecode(line) as Map<String, dynamic>,
-        );
-        byStart[listen.start] = listen;
-      } catch (_) {
-        // Ligne coupée par une fermeture : les autres restent bonnes.
+    if (_all == null) await (_pending = _pending.then((_) => _load()));
+    return [...?_all?.values];
+  }
+
+  Future<void> _load() async {
+    if (_all != null) return;
+    final all = <DateTime, Listen>{};
+    try {
+      final file = await _open;
+      if (file != null && await file.exists()) {
+        for (final line in await file.readAsLines()) {
+          try {
+            final listen = Listen.fromJson(
+              jsonDecode(line) as Map<String, dynamic>,
+            );
+            all[listen.start] = listen;
+          } catch (_) {
+            // Ligne coupée par une fermeture : les autres restent bonnes.
+          }
+        }
       }
+      _all = all;
+    } catch (e) {
+      // Pas de cache : la lecture suivante réessaiera.
+      debugPrint("Journal d'écoute : $e");
     }
-    return byStart.values.toList();
   }
 }
