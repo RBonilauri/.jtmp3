@@ -70,7 +70,7 @@ class _StatsScreenState extends State<StatsScreen> {
             for (final k in PeriodKind.values)
               ButtonSegment(
                 value: k,
-                label: Text(k.label, maxLines: 1, softWrap: false),
+                label: FittedBox(fit: BoxFit.scaleDown, child: Text(k.label)),
               ),
           ],
           selected: {_kind},
@@ -800,6 +800,9 @@ class _RankTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // En gros texte, la valeur passe sous le nom.
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final below = [if (large) value, if (detail.isNotEmpty) detail].join(' · ');
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -836,11 +839,13 @@ class _RankTile extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        value,
-                        style: TextStyle(color: scheme.onSurfaceVariant),
-                      ),
+                      if (!large) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          value,
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 5),
@@ -852,11 +857,11 @@ class _RankTile extends StatelessWidget {
                     color: place == 1 ? scheme.primary : scheme.secondary,
                     semanticsLabel: 'Par rapport au premier',
                   ),
-                  if (detail.isNotEmpty) ...[
+                  if (below.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
-                      detail,
-                      maxLines: 1,
+                      below,
+                      maxLines: large ? 3 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13,

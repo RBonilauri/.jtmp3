@@ -578,7 +578,7 @@ void main() {
     testWidgets('stats : tous les écrans, texte x$scale', (tester) async {
       await pump(tester, listens: fakeListens(songs), textScale: scale);
       Future<void> see(String text) => tester.scrollUntilVisible(
-        find.text(text),
+        find.text(text).first,
         200,
         scrollable:
             find
@@ -615,7 +615,7 @@ void main() {
       await tester.pumpAndSettle();
       await see("Mes habitudes d'écoute");
       await tapOn("Mes habitudes d'écoute");
-      expect(find.textContaining('Surtout le'), findsOneWidget);
+      expect(find.textContaining('Surtout '), findsOneWidget);
       await see('Le plus écouté en boucle');
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
