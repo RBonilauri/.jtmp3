@@ -222,7 +222,8 @@ void main() {
     final found = await log.read();
     // « b » n'a duré qu'une seconde.
     expect(found.map((l) => l.id), ['a', 'c']);
-    expect(found.first.listened, const Duration(seconds: 52));
+    // Le premier signal, à 1 s, sert de point de départ.
+    expect(found.first.listened, const Duration(seconds: 51));
     expect(found.first.artist, 'Nora');
     expect(found.last.listened, const Duration(seconds: 10));
   });
