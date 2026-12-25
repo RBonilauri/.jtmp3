@@ -37,7 +37,7 @@ class MusicBrainz implements MusicSearch {
             Uri.https('musicbrainz.org', '/ws/2/recording', {
               'query': query,
               'fmt': 'json',
-              'limit': '15',
+              'limit': '60',
             }),
             headers: _headers,
           )
