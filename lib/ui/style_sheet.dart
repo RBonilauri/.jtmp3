@@ -192,9 +192,10 @@ Future<bool> chooseStyle(BuildContext context, List<Song> songs) async {
           builder:
               (context, setState) => SafeArea(
                 top: false,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
@@ -207,12 +208,17 @@ Future<bool> chooseStyle(BuildContext context, List<Song> songs) async {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      StyleChoice(
-                        styles: stylesToOffer(services.library.sorted),
-                        pick: pick,
-                        onChanged: () => setState(() {}),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          child: StyleChoice(
+                            styles: stylesToOffer(services.library.sorted),
+                            pick: pick,
+                            onChanged: () => setState(() {}),
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 12),
+                      // Toujours visible, même avec beaucoup de styles.
                       FilledButton(
                         onPressed:
                             pick.changed
