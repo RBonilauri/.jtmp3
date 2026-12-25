@@ -1353,6 +1353,31 @@ void main() {
     expect(prefs.getBool('visualizer.auto'), isTrue);
   });
 
+  testWidgets('visualizer depuis le menu de lecture', (tester) async {
+    final playback = await pump(tester, sound: FakeSound());
+    await playback.playFrom(songs, 0);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('open-player')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Son, visualizer et minuterie'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Visualizer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Changer à chaque morceau'));
+    await tester.pumpAndSettle();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('visualizer.auto'), isTrue);
+    expect(prefs.getBool('visualizer'), isNot(true));
+    // En choisir un l'affiche.
+    await tester.tap(find.text('Fleur'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(prefs.getBool('visualizer'), isTrue);
+    expect(find.byTooltip('Plein écran'), findsOneWidget);
+    await playback.toggle();
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('visualizer à la place de la pochette', (tester) async {
     final sound = FakeSound();
     final playback = await pump(tester, sound: sound);
@@ -1532,7 +1557,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('open-player')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Son et minuterie'));
+    await tester.tap(find.byTooltip('Son, visualizer et minuterie'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Égaliseur'));
     await tester.pumpAndSettle();
@@ -1543,7 +1568,7 @@ void main() {
     await tester.tapAt(const Offset(180, 40));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Son et minuterie'));
+    await tester.tap(find.byTooltip('Son, visualizer et minuterie'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Minuterie de sommeil'));
     await tester.pumpAndSettle();

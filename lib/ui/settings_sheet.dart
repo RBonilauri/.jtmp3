@@ -168,17 +168,7 @@ class _VisualizerOptions extends StatelessWidget {
                 onTap: () => showScenes(context),
               ),
         ),
-        ValueListenableBuilder(
-          valueListenable: setting.auto,
-          builder:
-              (context, auto, _) => SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Changer à chaque morceau'),
-                subtitle: const Text('Quand le visualizer est affiché'),
-                value: auto,
-                onChanged: (on) => setting.setAuto(on: on),
-              ),
-        ),
+        const AutoSceneSwitch(),
       ],
     );
   }
