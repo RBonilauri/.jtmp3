@@ -366,6 +366,24 @@ void main() {
       );
     });
 
+    test('album manquant pris à la même chanson', () async {
+      await start([song('1', 'Granit', artist: 'Nora Velin')]);
+      search.answers['Granit~1'] = [
+        recording(
+          'Granit',
+          [('Nora Velin', '')],
+          length: 260000,
+          releases: [release('Rive gauche', '2005', 'Album')],
+        ),
+      ];
+      search.answers['"Granit"'] = [
+        recording('Granit', [('Nora Velin', '')]),
+      ];
+      await cleaner.startSearch();
+      final p = cleaner.proposals.single;
+      expect((p.album, p.year, p.sure), ('Rive gauche', '2005', true));
+    });
+
     test('recherche : pause, reprise, hors ligne', () async {
       await start([
         song('1', 'Granit - Nora Velin', file: 'a.mp3'),

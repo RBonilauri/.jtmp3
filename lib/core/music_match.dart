@@ -38,6 +38,23 @@ class FoundSong {
   /// Titre, artiste et durée correspondent.
   final bool sure;
 
+  /// Reprend l'album de [other] si c'est la même chanson.
+  FoundSong completedBy(FoundSong other) =>
+      other.album.isEmpty ||
+              nameKey(withoutGuests(other.title)) !=
+                  nameKey(withoutGuests(title)) ||
+              nameKey(mainArtist(other.artist)) != nameKey(mainArtist(artist))
+          ? this
+          : FoundSong(
+            title: title,
+            artist: artist,
+            sure: sure,
+            album: other.album,
+            year: other.year,
+            coverId: other.coverId,
+            genre: genre.isEmpty ? other.genre : genre,
+          );
+
   Map<String, dynamic> toJson() => {
     't': title,
     'a': artist,

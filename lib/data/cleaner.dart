@@ -423,7 +423,7 @@ class Cleaner extends ChangeNotifier {
     final name = _nameOf(song);
     for (var attempt = 1; ; attempt++) {
       try {
-        _found[_key(song)] = await _look(name, song.duration);
+        _found[_key(song)] = await _look(name, song);
         return true;
       } catch (e) {
         debugPrint('Recherche : $e');
@@ -435,7 +435,8 @@ class Cleaner extends ChangeNotifier {
 
   /// Le nom exact, puis une écriture proche, puis le titre seul si l'artiste
   /// n'est qu'une supposition.
-  Future<FoundSong?> _look(CleanName name, Duration duration) async {
+  Future<FoundSong?> _look(CleanName name, Song song) async {
+    final duration = song.duration;
     final (:title, :artist) = (title: name.title, artist: name.artist);
     final exact = bestMatch(
       await _search.search(searchQuery(title, artist, swap: !name.sure)),
@@ -443,7 +444,9 @@ class Cleaner extends ChangeNotifier {
       artist: artist,
       duration: duration,
     );
-    if (exact != null) return exact;
+    if (exact != null && (exact.album.isNotEmpty || song.album.isNotEmpty)) {
+      return exact;
+    }
     final near = bestMatch(
       await _search.search(wideQuery(title, artist)),
       title: title,
@@ -451,6 +454,10 @@ class Cleaner extends ChangeNotifier {
       duration: duration,
       wide: true,
     );
+    if (exact != null) {
+      // Bon nom, mais sans album : le prendre à la même chanson.
+      return near == null ? exact : exact.completedBy(near);
+    }
     if (near != null || name.sure || artist.isEmpty) return near;
     return bestMatch(
       await _search.search(searchQuery(title, '')),
@@ -487,7 +494,8 @@ class Cleaner extends ChangeNotifier {
             e.value == null
                 ? null
                 : FoundSong.fromJson(e.value as Map<String, dynamic>);
-        if (old && (found == null || !found.sure)) continue;
+        if (old && (found == null || !found.sure || found.album.isEmpty))
+          continue;
         _found[e.key] = found;
       }
     } catch (e) {
