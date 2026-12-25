@@ -265,7 +265,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     library: _library,
                     options: _options,
                     kind: GroupKind.artist,
-                    songsOf: (g) => g.songs,
+                    songsOf: (g) => g.songs.isEmpty ? g.guestSongs : g.songs,
                     items: _library.artists,
                     extent: GroupTile.extentOf(context),
                     letterOf: (g) => g.letter,
@@ -273,8 +273,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     itemBuilder:
                         (context, g, _) => GroupTile(
                           title: g.title,
-                          subtitle: songCount(g.songs.length),
-                          cover: g.songs.first,
+                          subtitle: artistCount(g),
+                          cover: g.songs.firstOrNull ?? g.guestSongs.first,
                           round: true,
                           onTap: () => openGroup(context, g),
                         ),
@@ -315,7 +315,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     itemBuilder:
                         (context, g, _) => GroupTile(
                           title: g.title,
-                          subtitle: songCount(g.songs.length),
+                          subtitle: styleCount(
+                            g,
+                            _library.allOf(GroupKind.genre),
+                          ),
                           cover: g.songs.first,
                           onTap: () => openGroup(context, g),
                         ),
@@ -412,7 +415,11 @@ class _Page<T> extends StatelessWidget {
                 items.isEmpty
                     ? null
                     : () => Services.of(context).playback.playAll([
-                      for (final item in items) ...songsOf(item),
+                      // Un duo ou un morceau à deux styles : une seule fois.
+                      ...{
+                        for (final item in items)
+                          for (final s in songsOf(item)) s.id: s,
+                      }.values,
                     ]),
           ),
         ),

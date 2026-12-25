@@ -58,4 +58,34 @@ void main() {
     );
     expect([for (final r in top) r.count], [1, 1]);
   });
+
+  test('chaque sous-style proposé va sous son grand style', () {
+    const tree = StyleTree();
+    for (final MapEntry(key: root, value: subs) in subStyles.entries) {
+      expect(tree.rootOf(root), root);
+      for (final s in subs) {
+        expect(tree.rootOf(s), root, reason: s);
+      }
+    }
+    expect(tree.rootOf('Musique du soir'), 'Musique du soir');
+    expect(
+      const StyleTree({'punk': 'Metal', 'metal': 'Punk'}).rootOf('Punk'),
+      'Punk',
+    );
+    expect(const StyleTree({'punk': ''}).isRoot('Punk'), isTrue);
+  });
+
+  test('grand style : ses morceaux et ceux de ses sous-styles, une fois', () {
+    final groups = {
+      for (final g in genresOf([
+        song('1', 'Rock; Rock alternatif'),
+        song('2', 'Punk'),
+        song('3', 'Rap'),
+      ]))
+        g.title: g,
+    };
+    expect(groups['Rock']!.songs.length, 2);
+    expect(groups['Punk']!.parent, 'rock');
+    expect(groups['Rap']!.parent, '');
+  });
 }

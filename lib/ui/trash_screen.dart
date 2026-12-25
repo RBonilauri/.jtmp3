@@ -121,7 +121,7 @@ class _TrashScreenState extends State<TrashScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    subtitle: song.artist.isEmpty ? null : Text(song.artist),
+                    subtitle: song.artist.isEmpty ? null : Text(song.by),
                     trailing: TextButton(
                       onPressed:
                           () => _run(

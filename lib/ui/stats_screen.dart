@@ -770,6 +770,16 @@ class _RankingScreenState extends State<RankingScreen> {
           value: _byTime ? longTime(r.time) : playCount(r.count),
           detail: [
             if (r.shelf.subtitle.isNotEmpty) r.shelf.subtitle,
+            if (kind == RankKind.genre)
+              stats
+                  .subStylesOf(r, widget.period, byTime: _byTime)
+                  .take(3)
+                  .map(
+                    (s) =>
+                        '${s.title} '
+                        '${_byTime ? longTime(s.time) : grouped(s.count)}',
+                  )
+                  .join(', '),
             _moved(r, widget.period, stats),
           ].where((s) => s.isNotEmpty).join(' · '),
           onTap: _action(context, stats, kind, all, i),
@@ -861,7 +871,7 @@ class _RankTile extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       below,
-                      maxLines: large ? 3 : 1,
+                      maxLines: large ? 4 : 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13,

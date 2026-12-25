@@ -35,7 +35,7 @@ class _RecapScreenState extends State<RecapScreen> {
     final before = {
       for (final p in stats.plays)
         if (p.start.isBefore(month.start))
-          stats.shelfOf(RankKind.artist, p.song)?.id,
+          for (final a in stats.shelvesOf(RankKind.artist, p.song)) a.id,
     };
     final fresh =
         before.isEmpty

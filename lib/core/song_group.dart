@@ -1,3 +1,4 @@
+import 'artists.dart';
 import 'genres.dart';
 import 'library_index.dart';
 import 'song.dart';
@@ -16,6 +17,8 @@ class SongGroup {
     required this.subtitle,
     required this.songs,
     required this.unknown,
+    this.guestSongs = const [],
+    this.parent = '',
   });
 
   final GroupKind kind;
@@ -26,13 +29,20 @@ class SongGroup {
   final String subtitle;
   final List<Song> songs;
 
+  /// Morceaux où l'artiste est seulement invité.
+  final List<Song> guestSongs;
+
+  /// Pour un sous-style, l'identifiant de son grand style.
+  final String parent;
+
   /// Morceaux sans artiste, album ou style : rangés à la fin.
   final bool unknown;
 
   String get letter => unknown ? otherLetter : letterOf(title);
-  late final DateTime addedAt = songs
-      .map((s) => s.addedAt)
-      .reduce((a, b) => a.isAfter(b) ? a : b);
+  late final DateTime addedAt = [
+    ...songs,
+    ...guestSongs,
+  ].map((s) => s.addedAt).reduce((a, b) => a.isAfter(b) ? a : b);
 }
 
 Map<String, List<Song>> _groupBy(List<Song> songs, String Function(Song) key) {
@@ -43,18 +53,39 @@ Map<String, List<Song>> _groupBy(List<Song> songs, String Function(Song) key) {
   return groups;
 }
 
-List<SongGroup> artistsOf(List<Song> songs) => [
-  for (final MapEntry(:key, value: list)
-      in _groupBy(songs, (s) => fold(s.artist)).entries)
-    SongGroup(
-      id: key,
-      kind: GroupKind.artist,
-      title: key.isEmpty ? 'Artiste inconnu' : list.first.artist,
-      subtitle: '',
-      songs: sortSongs(list, SortMode.title),
-      unknown: key.isEmpty,
-    ),
-];
+/// Un duo est rangé chez ses deux artistes. Un artiste seulement invité a
+/// aussi son groupe, avec `songs` vide.
+List<SongGroup> artistsOf(List<Song> songs) {
+  final names = <String, String>{};
+  final own = <String, List<Song>>{};
+  final guest = <String, List<Song>>{};
+  for (final s in songs) {
+    final artists = artistsIn(s.artist);
+    for (final a in artists.isEmpty ? const [''] : artists) {
+      names[fold(a)] ??= a;
+      (own[fold(a)] ??= []).add(s);
+    }
+  }
+  final known = {...own.keys};
+  for (final s in songs) {
+    for (final g in guestsOf(s, known)) {
+      names[fold(g)] ??= g;
+      (guest[fold(g)] ??= []).add(s);
+    }
+  }
+  return [
+    for (final MapEntry(key: id, value: name) in names.entries)
+      SongGroup(
+        id: id,
+        kind: GroupKind.artist,
+        title: id.isEmpty ? 'Artiste inconnu' : name,
+        subtitle: '',
+        songs: sortSongs(own[id] ?? const [], SortMode.title),
+        guestSongs: sortSongs(guest[id] ?? const [], SortMode.title),
+        unknown: id.isEmpty,
+      ),
+  ];
+}
 
 /// Albums de [albums] où joue l'artiste, du plus récent au plus ancien.
 List<SongGroup> albumsWith(SongGroup artist, List<SongGroup> albums) {
@@ -70,24 +101,42 @@ List<SongGroup> albumsWith(SongGroup artist, List<SongGroup> albums) {
   });
 }
 
-/// Un morceau à plusieurs styles est rangé dans chacun.
-List<SongGroup> genresOf(List<Song> songs) {
-  final groups = <String, (String, List<Song>)>{};
+/// Un morceau à plusieurs styles est rangé dans chacun, et une seule fois
+/// dans chaque grand style.
+List<SongGroup> genresOf(
+  List<Song> songs, [
+  StyleTree tree = const StyleTree(),
+]) {
+  final names = <String, String>{};
+  final parents = <String, String>{};
+  final found = <String, List<Song>>{};
   for (final s in songs) {
     final styles = stylesIn(s.genre);
-    for (final style in styles.isEmpty ? const [''] : styles) {
-      (groups[fold(style)] ??= (style, [])).$2.add(s);
+    final keys = <String>{if (styles.isEmpty) ''};
+    for (final style in styles) {
+      final root = tree.rootOf(style);
+      final key = fold(style);
+      names[key] ??= style;
+      names[fold(root)] ??= root;
+      if (fold(root) != key) parents[key] = fold(root);
+      keys
+        ..add(key)
+        ..add(fold(root));
+    }
+    for (final key in keys) {
+      (found[key] ??= []).add(s);
     }
   }
   return [
-    for (final MapEntry(:key, value: (title, list)) in groups.entries)
+    for (final MapEntry(:key, value: list) in found.entries)
       SongGroup(
         kind: GroupKind.genre,
         id: key,
-        title: key.isEmpty ? 'Sans style' : title,
+        title: key.isEmpty ? 'Sans style' : names[key]!,
         subtitle: '',
         songs: sortSongs(list, SortMode.title),
         unknown: key.isEmpty,
+        parent: parents[key] ?? '',
       ),
   ];
 }

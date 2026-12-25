@@ -67,7 +67,7 @@ class HomeWidget {
       if (turn != _turn) return;
       await _natif.show(
         title: song?.title,
-        artist: song?.artist,
+        artist: song?.by,
         cover: cover,
         playing: playing,
         mode: mode,

@@ -141,7 +141,7 @@ class AudioPlayback extends Playback {
     final item = MediaItem(
       id: song.id,
       title: song.title,
-      artist: song.artist.isEmpty ? null : song.artist,
+      artist: song.artist.isEmpty ? null : song.by,
       album: song.album.isEmpty ? null : song.album,
       duration: song.duration > Duration.zero ? song.duration : null,
     );

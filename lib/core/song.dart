@@ -23,6 +23,14 @@ class Song {
   /// Vide si le fichier n'indique pas d'artiste.
   final String artist;
 
+  /// Artiste à afficher : « Kavinsky; Lovefoxxx » devient
+  /// « Kavinsky & Lovefoxxx ».
+  String get by => artist
+      .split(';')
+      .map((a) => a.trim())
+      .where((a) => a.isNotEmpty)
+      .join(' & ');
+
   /// Adresse `content://` donnée par Android.
   final String uri;
   final DateTime addedAt;

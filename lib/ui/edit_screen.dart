@@ -1,11 +1,13 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/artists.dart';
 import '../core/edit_form.dart';
 import '../core/genres.dart';
 import '../core/song.dart';
 import '../core/song_group.dart';
 import '../core/tag_edit.dart';
+import '../core/title_cleaner.dart';
 import 'cover.dart';
 import 'edit_run.dart';
 import 'services.dart';
@@ -42,13 +44,21 @@ class _EditScreenState extends State<EditScreen> {
   List<Song> get _songs => widget.songs;
   bool get _single => _songs.length == 1 && !widget.album;
 
-  late final _oldTitle = _single ? _songs.first.title : null;
-  late final _oldArtist = common(_songs, (s) => s.artist);
+  late final _known = {
+    for (final a in _services.library.allOf(GroupKind.artist))
+      if (a.songs.isNotEmpty) a.id,
+  };
+
+  /// Titre et artiste sans les invités, qui ont leur propre champ.
+  late final _oldTitle = _single ? withoutGuests(_songs.first.title) : null;
+  late final _oldArtist = common(_songs, (s) => withoutGuests(s.artist));
+  late final _oldGuests = common(_songs, (s) => guestsOf(s, _known).join('; '));
   late final _oldAlbum = common(_songs, (s) => s.album);
   late final _oldYear = common(_songs, (s) => s.year == 0 ? '' : '${s.year}');
 
   late final _title = TextEditingController(text: _oldTitle);
   late final _artist = TextEditingController(text: _oldArtist);
+  late final _guests = TextEditingController(text: _oldGuests);
   late final _album = TextEditingController(text: _oldAlbum);
   late final _year = TextEditingController(text: _oldYear);
   late final _styles = StylePick(_songs);
@@ -57,12 +67,50 @@ class _EditScreenState extends State<EditScreen> {
   void dispose() {
     _title.dispose();
     _artist.dispose();
+    _guests.dispose();
     _album.dispose();
     _year.dispose();
     super.dispose();
   }
 
-  /// Tout sauf les styles, propres à chaque morceau.
+  /// Invités tapés, `null` si rien n'a changé.
+  String? get _newGuests => changed(_oldGuests, _guests.text);
+
+  /// Ce qui change pour [song] : ses invités s'écrivent dans son titre, ses
+  /// styles s'ajoutent aux siens.
+  TagEdit _editFor(Song song, TagEdit edit, String? guests) {
+    final inArtist = guestPart(song.artist) != null;
+    String? title;
+    if (edit.title != null ||
+        guests != null ||
+        edit.artist != null && inArtist) {
+      final typed = edit.title ?? song.title;
+      final wanted = titleWith(
+        typed,
+        {
+          ...guests == null
+              ? guestsOf(song, _known)
+              : splitGuests(guests, _known),
+          if (edit.title != null)
+            if (guestPart(typed) case final part?) ...splitGuests(part, _known),
+        }.toList(),
+      );
+      if (wanted != song.title) title = wanted;
+    }
+    final artist =
+        edit.artist ??
+        (inArtist && title != null ? withoutGuests(song.artist) : null);
+    return TagEdit(
+      title: title,
+      artist: artist,
+      album: edit.album,
+      year: edit.year,
+      genre: _styles.editFor(song),
+      albumArtist: edit.albumArtist,
+    );
+  }
+
+  /// Valeurs communes tapées, avant de les adapter à chaque morceau.
   TagEdit get _edit {
     final artist = changed(_oldArtist, _artist.text);
     final album = changed(_oldAlbum, _album.text);
@@ -92,9 +140,18 @@ class _EditScreenState extends State<EditScreen> {
 
   Future<void> _save() async {
     final edit = _edit;
+    final guests = _newGuests;
+    final edits = {
+      for (final s in _songs)
+        if (_editFor(s, edit, guests) case final e when !e.isEmpty) s.id: e,
+    };
     final label = [
       if (edit.title case final v?) 'Titre : $v',
       if (edit.artist case final v?) 'Artiste : ${v.isEmpty ? 'effacé' : v}',
+      if (guests != null)
+        guests.isEmpty
+            ? 'Featuring enlevé'
+            : 'Featuring : ${splitGuests(guests, _known).join(', ')}',
       if (edit.album case final v?) 'Album : ${v.isEmpty ? 'effacé' : v}',
       if (_styles.changed) _styles.label,
       if (edit.year case final v?) 'Année : ${v.isEmpty ? 'effacée' : v}',
@@ -102,8 +159,8 @@ class _EditScreenState extends State<EditScreen> {
     final done = await runEdit(
       context,
       () => _services.editor.apply(
-        [..._songs.where((s) => !edit.isEmpty || _styles.editFor(s) != null)],
-        (s) => edit.withGenre(_styles.editFor(s)),
+        [..._songs.where((s) => edits.containsKey(s.id))],
+        (s) => edits[s.id]!,
         label: label,
       ),
     );
@@ -152,9 +209,22 @@ class _EditScreenState extends State<EditScreen> {
             'Artiste',
             _artist,
             mixed: _oldArtist == null,
-            offers: library.map((s) => s.artist),
+            offers: library.expand((s) => artistsIn(s.artist)),
+            several: true,
+            help: 'Pour un duo, sépare les deux noms par un point-virgule.',
           ),
           const SizedBox(height: 16),
+          if (!widget.album) ...[
+            _field(
+              'Featuring',
+              _guests,
+              mixed: _oldGuests == null,
+              offers: library.expand((s) => artistsIn(s.artist)),
+              several: true,
+              help: 'Écrit dans le titre : « (feat. ...) ».',
+            ),
+            const SizedBox(height: 16),
+          ],
           _field(
             'Album',
             _album,
@@ -209,7 +279,10 @@ class _EditScreenState extends State<EditScreen> {
                 const SizedBox(height: 10),
                 FilledButton(
                   onPressed:
-                      problem != null || (_edit.isEmpty && !_styles.changed)
+                      problem != null ||
+                              (_edit.isEmpty &&
+                                  _newGuests == null &&
+                                  !_styles.changed)
                           ? null
                           : _save,
                   child: const Text('Enregistrer'),
@@ -273,12 +346,17 @@ class _EditScreenState extends State<EditScreen> {
     bool mixed = false,
     bool year = false,
     Iterable<String>? offers,
+    bool several = false,
+    String? help,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    // Avec plusieurs noms, les suggestions complètent le dernier.
+    final cut = several ? controller.text.lastIndexOf(';') + 1 : 0;
+    final before = controller.text.substring(0, cut);
     final found =
         offers == null
             ? const <String>[]
-            : suggestions(offers, controller.text);
+            : suggestions(offers, controller.text.substring(cut));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -300,6 +378,8 @@ class _EditScreenState extends State<EditScreen> {
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
               hintText: mixed ? 'Plusieurs valeurs' : null,
+              helperText: help,
+              helperMaxLines: 3,
               filled: true,
               fillColor: scheme.surfaceContainerHigh,
               border: OutlineInputBorder(
@@ -319,7 +399,12 @@ class _EditScreenState extends State<EditScreen> {
                   ActionChip(
                     label: Text(v),
                     side: BorderSide(color: scheme.outlineVariant),
-                    onPressed: () => setState(() => controller.text = v),
+                    onPressed:
+                        () => setState(
+                          () =>
+                              controller.text =
+                                  before.isEmpty ? v : '$before $v',
+                        ),
                   ),
               ],
             ),

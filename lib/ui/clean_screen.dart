@@ -220,7 +220,7 @@ class _CleanScreenState extends State<CleanScreen> {
       height: 1.3,
       color: scheme.onSurfaceVariant,
     );
-    final before = [p.song.title, if (p.song.artist.isNotEmpty) p.song.artist];
+    final before = [p.song.title, if (p.song.artist.isNotEmpty) p.song.by];
     final added = [
       if (p.album case final album?) 'Album : $album',
       if (p.year case final year?) year,
@@ -301,7 +301,7 @@ class _CleanScreenState extends State<CleanScreen> {
     contentPadding: const EdgeInsets.only(left: 20, right: 8),
     title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
     subtitle: Text(
-      song.artist.isEmpty ? 'Artiste inconnu' : song.artist,
+      song.artist.isEmpty ? 'Artiste inconnu' : song.by,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     ),
@@ -333,7 +333,7 @@ class _CleanScreenState extends State<CleanScreen> {
             subtitle: Text(
               [
                 if (i == 0) 'Gardé',
-                if (s.artist.isNotEmpty) s.artist,
+                if (s.artist.isNotEmpty) s.by,
                 formatDuration(s.duration),
                 s.fileName,
               ].join(' · '),

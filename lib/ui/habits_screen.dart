@@ -296,9 +296,9 @@ class _Curiosities extends StatelessWidget {
     final loop = mostLooped(stats.plays);
     final skip = mostSkipped(stats.skipped);
     final back = comeback(stats.plays);
-    final owls = rank(
+    final owls = rankAll(
       atNight(stats.plays),
-      (s) => stats.shelfOf(RankKind.artist, s),
+      (s) => stats.shelvesOf(RankKind.artist, s),
       byTime: false,
     );
     final lines = <(String, String, Song?)>[

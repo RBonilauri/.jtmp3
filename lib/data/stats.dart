@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/artists.dart';
 import '../core/genres.dart';
 import '../core/library_index.dart';
 import '../core/playlist.dart';
@@ -113,35 +114,57 @@ class Stats extends ChangeNotifier {
   Shelf? shelfOf(RankKind kind, Song song) {
     switch (kind) {
       case RankKind.song:
-        return (id: song.id, title: song.title, subtitle: song.artist);
+        return (id: song.id, title: song.title, subtitle: song.by);
       case RankKind.artist:
-        if (song.artist.isEmpty) return null;
-        return (id: fold(song.artist), title: song.artist, subtitle: '');
+        return shelvesOf(kind, song).firstOrNull;
       case RankKind.genre:
-        return _shelves(kind, song).firstOrNull;
+        return shelvesOf(kind, song).firstOrNull;
       case RankKind.album:
         if (song.album.isEmpty) return null;
         final g = _albums[song.id];
         return (
           id: g?.id ?? fold(song.album),
           title: g?.title ?? song.album,
-          subtitle: g?.subtitle ?? song.artist,
+          subtitle: g?.subtitle ?? song.by,
         );
     }
   }
 
-  /// Un morceau a une seule place par classement, sauf pour les styles.
-  Iterable<Shelf> _shelves(RankKind kind, Song song) =>
-      kind == RankKind.genre
-          ? stylesIn(
-            song.genre,
-          ).map((s) => (id: fold(s), title: s, subtitle: ''))
-          : [if (shelfOf(kind, song) case final shelf?) shelf];
+  static Shelf _shelf(String name) => (
+    id: fold(name),
+    title: name,
+    subtitle: '',
+  );
+
+  /// Places d'un morceau : une par artiste d'un duo, une par grand style.
+  Iterable<Shelf> shelvesOf(RankKind kind, Song song) => switch (kind) {
+    RankKind.artist => artistsIn(song.artist).map(_shelf),
+    RankKind.genre =>
+      {
+        for (final s in stylesIn(song.genre).map(_library.styles.rootOf))
+          fold(s): _shelf(s),
+      }.values,
+    _ => [if (shelfOf(kind, song) case final shelf?) shelf],
+  };
+
+  /// Détail d'un grand style.
+  List<Ranked> subStylesOf(Ranked style, Period period, {bool byTime = true}) =>
+      rankAll(
+        during(period),
+        (song) => stylesIn(song.genre)
+            .where(
+              (s) =>
+                  fold(s) != style.id &&
+                  fold(_library.styles.rootOf(s)) == style.id,
+            )
+            .map(_shelf),
+        byTime: byTime,
+      );
 
   List<Ranked> top(RankKind kind, Period period, {bool byTime = true}) =>
       rankAll(
         during(period),
-        (s) => _shelves(kind, s),
+        (s) => shelvesOf(kind, s),
         byTime: byTime,
         before:
             period.kind == PeriodKind.all ? const [] : during(period.previous),

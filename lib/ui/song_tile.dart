@@ -82,7 +82,7 @@ class SongTile extends StatelessWidget {
                       ),
                       if (song.artist.isNotEmpty)
                         Text(
-                          song.artist,
+                          song.by,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

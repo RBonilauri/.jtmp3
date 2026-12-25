@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/artists.dart';
 import '../core/genres.dart';
 import '../core/library_index.dart';
 import '../core/music_match.dart';
@@ -236,15 +237,18 @@ class Cleaner extends ChangeNotifier {
     var artist = name.artist;
     var sure = name.sure;
     var why = name.why;
+    final several = artistsIn(artist).length > 1;
     if (found != null && found.sure) {
       title = found.title;
-      artist = found.artist;
+      if (!several) artist = found.artist;
       sure = true;
       why = '';
     } else if (found != null && artist.isEmpty) {
       artist = found.artist;
       sure = false;
       why = 'Artiste trouvé sur internet, à confirmer';
+    } else if (found != null && several) {
+      // Un duo écrit à la main garde ses deux artistes.
     } else if (found != null) {
       final same =
           nameKey(withoutGuests(found.title)) ==
@@ -440,7 +444,13 @@ class Cleaner extends ChangeNotifier {
   /// n'est qu'une supposition.
   Future<FoundSong?> _look(CleanName name, Song song) async {
     final duration = song.duration;
-    final (:title, :artist) = (title: name.title, artist: name.artist);
+    final (:title, :artist) = (
+      title: name.title,
+      artist:
+          artistsIn(name.artist).length > 1
+              ? mainArtist(name.artist)
+              : name.artist,
+    );
     final exact = bestMatch(
       await _search.search(searchQuery(title, artist, swap: !name.sure)),
       title: title,

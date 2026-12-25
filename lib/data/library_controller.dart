@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/genres.dart';
 import '../core/library_index.dart';
 import '../core/playlist.dart';
 import '../core/song.dart';
@@ -17,11 +18,21 @@ class LibraryController extends ChangeNotifier {
       final saved = SortMode.values.asNameMap()[_prefs.getString(_key(kind))];
       _sorts[kind] = sortsFor(kind).contains(saved) ? saved! : SortMode.title;
     }
+    try {
+      _styles = StyleTree(
+        (jsonDecode(_prefs.getString(_stylesKey) ?? '{}')
+                as Map<String, dynamic>)
+            .cast(),
+      );
+    } catch (e) {
+      debugPrint('Rangement des styles illisible : $e');
+    }
   }
 
   static String _key(GroupKind? kind) =>
       kind == null ? 'sort' : 'sort.${kind.name}';
   static const _manualKey = 'sort.manual';
+  static const _stylesKey = 'styles.parents';
 
   /// Tris proposés pour les morceaux (`null`) ou pour un type de groupe.
   static List<SortMode> sortsFor(GroupKind? kind) => switch (kind) {
@@ -65,6 +76,20 @@ class LibraryController extends ChangeNotifier {
   List<SongGroup> albums = const [];
   List<SongGroup> genres = const [];
 
+  StyleTree _styles = const StyleTree();
+
+  /// Sous-styles et grands styles.
+  StyleTree get styles => _styles;
+
+  /// Range [style] sous [parent], ou en fait un grand style si `null`.
+  void setStyleParent(String style, String? parent) {
+    _styles = StyleTree({..._styles.chosen, fold(style): parent ?? ''});
+    _prefs.setString(_stylesKey, jsonEncode(_styles.chosen)).ignore();
+    _genres = genresOf(_all, _styles);
+    _resort();
+    notifyListeners();
+  }
+
   /// Tri des morceaux, ou celui des groupes [kind].
   SortMode sortOf([GroupKind? kind]) => _sorts[kind]!;
   String get query => _query;
@@ -77,7 +102,7 @@ class LibraryController extends ChangeNotifier {
         _all = await _source.songs();
         _artists = artistsOf(_all);
         _albums = albumsOf(_all);
-        _genres = genresOf(_all);
+        _genres = genresOf(_all, _styles);
         _resort();
         status = LibraryStatus.ready;
       }
@@ -186,8 +211,18 @@ class LibraryController extends ChangeNotifier {
 
   void _filter() {
     visible = searchSongs(sorted, _query);
-    artists = searchEntries(_artists, _query, (g) => g.title);
+    // Sans recherche : pas les simples invités, ni les sous-styles.
+    final searching = _query.trim().isNotEmpty;
+    artists = searchEntries(
+      [..._artists.where((g) => searching || g.songs.isNotEmpty)],
+      _query,
+      (g) => g.title,
+    );
     albums = searchEntries(_albums, _query, (g) => '${g.title} ${g.subtitle}');
-    genres = searchEntries(_genres, _query, (g) => g.title);
+    genres = searchEntries(
+      [..._genres.where((g) => searching || g.parent.isEmpty)],
+      _query,
+      (g) => g.title,
+    );
   }
 }

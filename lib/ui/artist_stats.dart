@@ -14,7 +14,10 @@ class _ArtistPlays extends StatefulWidget {
   const _ArtistPlays({required this.artist, required this.builder});
 
   final SongGroup artist;
-  final Widget Function(Stats stats, List<Play> plays) builder;
+
+  /// Ses écoutes, et celles où il est invité.
+  final Widget Function(Stats stats, List<Play> plays, List<Play> asGuest)
+  builder;
 
   @override
   State<_ArtistPlays> createState() => _ArtistPlaysState();
@@ -35,13 +38,16 @@ class _ArtistPlaysState extends State<_ArtistPlays> {
     builder: (context, _) {
       final plays = [
         ..._stats.plays.where(
-          (p) =>
-              _stats.shelfOf(RankKind.artist, p.song)?.id == widget.artist.id,
+          (p) => _stats
+              .shelvesOf(RankKind.artist, p.song)
+              .any((s) => s.id == widget.artist.id),
         ),
       ];
-      return plays.isEmpty
+      final ids = {for (final s in widget.artist.guestSongs) s.id};
+      final asGuest = [..._stats.plays.where((p) => ids.contains(p.song.id))];
+      return plays.isEmpty && asGuest.isEmpty
           ? const SizedBox.shrink()
-          : widget.builder(_stats, plays);
+          : widget.builder(_stats, plays, asGuest);
     },
   );
 }
@@ -55,7 +61,7 @@ class ArtistStats extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _ArtistPlays(
     artist: artist,
-    builder: (stats, plays) {
+    builder: (stats, plays, asGuest) {
       final all = stats.top(
         RankKind.artist,
         Period.of(PeriodKind.all, stats.now),
@@ -75,19 +81,23 @@ class ArtistStats extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: 24,
-                runSpacing: 8,
-                alignment: WrapAlignment.spaceBetween,
-                children: [
-                  _Number(place == 1 ? '1er' : '${place}e', 'de tes artistes'),
-                  _Number(longTime(totalOf(plays)), 'écoutées'),
-                  _Number(
-                    grouped(plays.length),
-                    plays.length > 1 ? 'écoutes' : 'écoute',
-                  ),
-                ],
-              ),
+              if (plays.isNotEmpty)
+                Wrap(
+                  spacing: 24,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    _Number(
+                      place == 1 ? '1er' : '${place}e',
+                      'de tes artistes',
+                    ),
+                    _Number(longTime(totalOf(plays)), 'écoutées'),
+                    _Number(
+                      grouped(plays.length),
+                      plays.length > 1 ? 'écoutes' : 'écoute',
+                    ),
+                  ],
+                ),
               // Une courbe n'a de sens qu'à partir de deux mois.
               if (first >= 0 && first < 11) ...[
                 const SizedBox(height: 12),
@@ -112,11 +122,19 @@ class ArtistStats extends StatelessWidget {
                   ],
                 ),
               ],
-              const SizedBox(height: 8),
-              Text(
-                'Première écoute le '
-                '${dateLabel(plays.first.start, year: true)}',
-              ),
+              if (asGuest.isNotEmpty) ...[
+                if (plays.isNotEmpty) const SizedBox(height: 8),
+                Text(
+                  'En featuring : ${longTime(totalOf(asGuest))}, '
+                  '${playCount(asGuest.length)}',
+                ),
+              ],
+              if (plays.isNotEmpty) const SizedBox(height: 8),
+              if (plays.isNotEmpty)
+                Text(
+                  'Première écoute le '
+                  '${dateLabel(plays.first.start, year: true)}',
+                ),
             ],
           ),
         ),
@@ -194,7 +212,7 @@ class ArtistTop extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _ArtistPlays(
     artist: artist,
-    builder: (stats, plays) {
+    builder: (stats, plays, _) {
       final top = [
         ...rank(
           plays,

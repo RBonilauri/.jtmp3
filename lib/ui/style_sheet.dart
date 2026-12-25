@@ -11,7 +11,7 @@ import 'services.dart';
 /// Proposés tant que la bibliothèque n'a pas les siens.
 const _basics = [
   'Rap', 'R&B', 'Pop', 'Rock', 'Électro', 'Chanson', 'Jazz', 'Classique', //
-  'Reggae', 'Afro', 'Latino', 'Metal', 'J-pop', 'Bande originale',
+  'Funk', 'Reggae', 'Afro', 'Latino', 'Metal', 'J-pop', 'Bande originale',
 ];
 
 /// Styles à proposer : ceux de la bibliothèque, puis les courants.
@@ -43,13 +43,49 @@ class StyleChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final known = {for (final s in styles) fold(s)};
-    final all = [
-      ...pick.names.where((s) => !known.contains(fold(s))),
-      ...styles,
-    ];
+    final tree = Services.of(context).library.styles;
+    final names = <String, String>{
+      for (final s in [...pick.names, ...styles, ..._basics]) fold(s): s,
+    };
+    // Les grands styles, y compris ceux dont seul un sous-style est connu.
+    final roots = <String, String>{};
+    final children = <String, Map<String, String>>{};
+    for (final s in [...styles, ...pick.names]) {
+      final root = tree.rootOf(s);
+      roots[fold(root)] ??= names[fold(root)] ?? root;
+      if (fold(root) != fold(s)) (children[fold(root)] ??= {})[fold(s)] = s;
+    }
+    for (final MapEntry(:key, :value) in subStyles.entries) {
+      for (final s in value) {
+        if (fold(tree.rootOf(s)) == fold(key)) {
+          (children[fold(key)] ??= {})[fold(s)] ??= s;
+        }
+      }
+    }
     final total = pick.songs.length;
     bool partly(String s) => pick.countOf(s) > 0 && pick.countOf(s) < total;
+    Widget chip(String s) {
+      final all = pick.countOf(s) == total;
+      return FilterChip(
+        label: Text(partly(s) ? '$s (${pick.countOf(s)})' : s),
+        selected: all,
+        checkmarkColor: scheme.onSecondary,
+        selectedColor: scheme.secondary,
+        labelStyle: TextStyle(
+          color: all ? scheme.onSecondary : scheme.onSurface,
+        ),
+        side: BorderSide(
+          color: partly(s) ? scheme.secondary : scheme.outlineVariant,
+          width: partly(s) ? 2 : 1,
+        ),
+        onSelected: (_) {
+          pick.toggle(s);
+          onChanged();
+        },
+      );
+    }
+
+    final muted = TextStyle(fontSize: 13, color: scheme.onSurfaceVariant);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -57,27 +93,7 @@ class StyleChoice extends StatelessWidget {
           spacing: 8,
           runSpacing: 4,
           children: [
-            for (final s in all)
-              FilterChip(
-                label: Text(partly(s) ? '$s (${pick.countOf(s)})' : s),
-                selected: pick.countOf(s) == total,
-                checkmarkColor: scheme.onSecondary,
-                selectedColor: scheme.secondary,
-                labelStyle: TextStyle(
-                  color:
-                      pick.countOf(s) == total
-                          ? scheme.onSecondary
-                          : scheme.onSurface,
-                ),
-                side: BorderSide(
-                  color: partly(s) ? scheme.secondary : scheme.outlineVariant,
-                  width: partly(s) ? 2 : 1,
-                ),
-                onSelected: (_) {
-                  pick.toggle(s);
-                  onChanged();
-                },
-              ),
+            for (final s in roots.values) chip(s),
             ActionChip(
               avatar: const Icon(Icons.add),
               label: const Text('Nouveau style'),
@@ -94,12 +110,27 @@ class StyleChoice extends StatelessWidget {
             ),
           ],
         ),
-        if (all.any(partly))
+        // Les sous-styles seulement pour les grands styles en jeu.
+        for (final MapEntry(:key, value: root) in roots.entries)
+          if (children[key]?.values.toList() case final subs?
+              when pick.countOf(root) > 0 ||
+                  subs.any((s) => pick.countOf(s) > 0)) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Text('Préciser : $root', style: muted),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [for (final s in subs) chip(s)],
+            ),
+          ],
+        if (pick.names.any(partly))
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               'Entre parenthèses : seulement sur certains morceaux.',
-              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+              style: muted,
             ),
           ),
       ],

@@ -18,6 +18,54 @@ List<String> stylesIn(String genre) {
 String joinStyles(Iterable<String> styles) =>
     stylesIn(styles.join(';')).join('; ');
 
+/// Grand style auquel un nom appartient, `null` si aucun ne va.
+String? _mainStyle(String name) {
+  final text = fold(name);
+  for (final (style, words) in _styles) {
+    if (words.hasMatch(text)) return style;
+  }
+  return null;
+}
+
+/// Sous-styles proposés sous chaque grand style.
+const subStyles = {
+  'Rap': ['Rap français', 'Rap US', 'Trap', 'Drill', 'Boom bap'],
+  'Rock': ['Rock alternatif', 'Punk', 'Hard rock', 'Grunge', 'Rock français'],
+  'Électro': ['House', 'Techno', 'Drum and bass', 'Dubstep', 'Synthwave'],
+  'Pop': ['Pop française', 'Pop indé', 'K-pop'],
+  'R&B': ['Soul'],
+  'Funk': ['Disco'],
+  'Reggae': ['Dancehall', 'Dub', 'Ska'],
+  'Metal': ['Heavy metal', 'Metalcore'],
+  'Afro': ['Afrobeats', 'Amapiano', 'Zouk'],
+  'Latino': ['Reggaeton', 'Salsa'],
+  'Chanson': ['Variété française'],
+  'Classique': ['Opéra'],
+};
+
+/// Range chaque style sous son grand style : « Drill » est du rap. Les noms
+/// parlent d'eux-mêmes, et [chosen] garde les choix faits à la main (clé
+/// [fold], valeur vide pour un grand style).
+class StyleTree {
+  const StyleTree([this.chosen = const {}]);
+
+  final Map<String, String> chosen;
+
+  /// Le grand style de [style], ou lui-même.
+  String rootOf(String style) {
+    final seen = <String>{};
+    var name = style;
+    while (seen.add(fold(name))) {
+      final next = chosen[fold(name)] ?? _mainStyle(name) ?? '';
+      if (next.isEmpty || fold(next) == fold(name)) return name;
+      name = next;
+    }
+    return style;
+  }
+
+  bool isRoot(String style) => fold(rootOf(style)) == fold(style);
+}
+
 /// Choix de styles pour un ou plusieurs morceaux. Ce qui n'est pas touché ne
 /// change pas, même si les morceaux ont des styles différents.
 class StylePick {
@@ -120,14 +168,60 @@ final _styles = <(String, RegExp)>[
     (style, RegExp('(?:^|[^a-z])(?:$words)(?:\$|[^a-z])')),
 ];
 
+/// Sous-styles reconnus sur internet, du plus précis au plus vague.
+final _details = <(String, RegExp)>[
+  for (final (style, words) in [
+    ('Rap français', 'french (?:hip[ -]?hop|rap)|rap francais'),
+    ('Boom bap', 'boom bap'),
+    ('Drill', 'drill'),
+    ('Trap', 'trap'),
+    ('Rock français', 'french rock|rock francais'),
+    ('Grunge', 'grunge'),
+    ('Punk', 'punk'),
+    ('Hard rock', 'hard rock'),
+    ('Rock alternatif', '(?:alternative|indie) rock|post-?rock'),
+    ('Drum and bass', 'drum and bass|dnb|jungle'),
+    ('Dubstep', 'dubstep'),
+    ('Techno', 'techno'),
+    ('House', 'house'),
+    ('Synthwave', 'synthwave|retrowave'),
+    ('K-pop', 'k-?pop'),
+    ('Pop française', 'french pop'),
+    ('Pop indé', 'indie pop'),
+    ('Soul', 'soul'),
+    ('Disco', 'disco'),
+    ('Dancehall', 'dancehall'),
+    ('Dub', 'dub'),
+    ('Ska', 'ska'),
+    ('Metalcore', 'metalcore'),
+    ('Heavy metal', 'heavy metal'),
+    ('Afrobeats', 'afrobeats?'),
+    ('Amapiano', 'amapiano'),
+    ('Zouk', 'zouk'),
+    ('Reggaeton', 'reggaeton'),
+    ('Salsa', 'salsa'),
+    ('Opéra', 'opera'),
+  ])
+    (style, RegExp('(?:^|[^a-z])(?:$words)(?:\$|[^a-z])')),
+];
+
 /// Style d'après les mots-clés trouvés sur internet, vide si aucun ne parle.
+/// Le sous-style est pris s'il est cité et va avec le grand style.
 String genreFromTags(Iterable<(String, int)> tags) {
   final sorted = [...tags]..sort((a, b) => b.$2.compareTo(a.$2));
   for (final (tag, count) in sorted) {
     if (count <= 0) continue;
-    for (final (style, words) in _styles) {
-      if (words.hasMatch(fold(tag))) return style;
+    final main = _mainStyle(tag);
+    if (main == null) continue;
+    for (final (other, votes) in sorted) {
+      if (votes <= 0) break;
+      for (final (style, words) in _details) {
+        if (words.hasMatch(fold(other)) && _mainStyle(style) == main) {
+          return style;
+        }
+      }
     }
+    return main;
   }
   return '';
 }

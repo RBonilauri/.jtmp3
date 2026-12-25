@@ -19,6 +19,10 @@ App Android (Flutter) qui lit les MP3 du dossier Music du téléphone : morceaux
 
 `lib/data/listening_log.dart` note chaque écoute (morceau, début, durée) dans `ecoutes.jsonl`, sur le téléphone seulement. `lib/core/stats.dart` en tire périodes, classements et habitudes. Un morceau compte après 30 secondes écoutées, ou la moitié s'il dure moins d'une minute ; coupé avant, il ne sert qu'à « Le plus souvent passé ».
 
+## Artistes et styles
+
+Un champ de fichier peut contenir plusieurs noms séparés par un point-virgule : « Rap; Funk », « Kavinsky; Lovefoxxx » pour un duo. Les invités restent dans le titre, « (feat. ...) » (`lib/core/artists.dart`). Les sous-styles sont rattachés à leur grand style d'après leur nom (`StyleTree` dans `lib/core/genres.dart`), sauf choix fait dans l'app.
+
 ## Grand nettoyage
 
 `lib/core/title_cleaner.dart` propose titre et artiste, `lib/core/music_match.dart` choisit la bonne réponse de MusicBrainz (une demande par seconde, voir `lib/data/music_search.dart`), et `lib/data/cleaner.dart` réunit le tout. La recherche essaie le nom exact, puis une écriture proche (toujours « À vérifier »). Un morceau corrigé ou laissé tel quel est marqué nettoyé et n'est plus proposé, sauf si le nettoyage est annulé. Rien n'est écrit sans accord, et tout s'annule dans « Modifications faites », nom du fichier compris.

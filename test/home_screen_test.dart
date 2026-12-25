@@ -950,6 +950,73 @@ void main() {
     expect(top(), open);
   });
 
+  testWidgets('featurings, duos et sous-styles', (tester) async {
+    Song song(String id, String title, String artist, String genre) => Song(
+      id: id,
+      title: title,
+      artist: artist,
+      genre: genre,
+      uri: id,
+      fileName: '$id.mp3',
+      addedAt: DateTime(2026),
+      duration: const Duration(minutes: 3),
+    );
+    final phone = FakePhone([
+      song('1', 'Aube', 'Nora Velin', 'Rock alternatif'),
+      song('2', 'Bitume (feat. Zoé & Ali)', 'Nora Velin', 'Punk'),
+      song('3', 'Cascade', 'Ali', 'Rock'),
+      song('4', 'Dérive', 'Ali; Nora Velin', 'Rap'),
+    ]);
+    await pump(tester, source: phone);
+    expect(find.text('Ali & Nora Velin'), findsOneWidget);
+    Future<void> tapOn(Finder f) async {
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    // Aube : ajouter Ali en invité depuis son propre champ.
+    await tester.longPress(find.text('Aube'));
+    await tester.pumpAndSettle();
+    await tapOn(find.text('Modifier'));
+    await tester.enterText(find.byKey(const Key('champ Featuring')), 'Ali; Bo');
+    await tester.pumpAndSettle();
+    await tapOn(find.text('Enregistrer'));
+    expect(phone.seen.first.title, 'Aube (feat. Ali & Bo)');
+    expect(phone.seen.first.artist, 'Nora Velin');
+
+    await tapOn(find.text('Artistes'));
+    expect(find.text('2 titres · 2 featurings'), findsOneWidget);
+    // Bo et Zoé n'ont aucun morceau à eux.
+    expect(find.text('Bo'), findsNothing);
+    await tapOn(find.text('2 titres · 2 featurings'));
+    expect(find.text('En featuring'), findsOneWidget);
+    expect(find.text('Bitume (feat. Zoé & Ali)'), findsOneWidget);
+    await tapOn(find.byTooltip('Retour'));
+    await tester.enterText(find.byType(TextField), 'zoé');
+    await tester.pumpAndSettle();
+    await tapOn(find.text('1 featuring'));
+    expect(find.text('Bitume (feat. Zoé & Ali)'), findsOneWidget);
+    expect(find.text('Morceaux'), findsNothing);
+    await tapOn(find.byTooltip('Retour'));
+    await tapOn(find.byTooltip('Effacer la recherche'));
+
+    await tapOn(find.text('Styles'));
+    expect(find.text('3 titres · 2 sous-styles'), findsOneWidget);
+    expect(find.text('Punk'), findsNothing);
+    await tapOn(find.text('Rock'));
+    expect(find.text('Cascade'), findsOneWidget);
+    await tapOn(find.text('Punk (1)'));
+    expect(find.text('Cascade'), findsNothing);
+    expect(find.text('Bitume (feat. Zoé & Ali)'), findsOneWidget);
+    // Punk devient un grand style.
+    await tapOn(find.byTooltip('Options du style'));
+    await tapOn(find.text('Ranger « Punk » ailleurs'));
+    await tapOn(find.text("Rien, c'est un grand style"));
+    expect(find.text('Punk (1)'), findsNothing);
+    await tapOn(find.byTooltip('Retour'));
+    expect(find.text('Punk'), findsOneWidget);
+  });
+
   testWidgets('style ajouté sans perdre ceux des autres', (tester) async {
     Song song(String id, String title, String genre) => Song(
       id: id,

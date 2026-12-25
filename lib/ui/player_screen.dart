@@ -185,7 +185,7 @@ class _Controls extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
-                        song.artist,
+                        song.by,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

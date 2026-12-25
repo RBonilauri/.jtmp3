@@ -82,6 +82,10 @@ String nameKey(String text) => fold(text)
     .replaceAll(r'$', 's')
     .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
 
+/// Texte après « feat. », `null` sans invité.
+String? guestPart(String text) =>
+    _feat.firstMatch(text)?[1]?.split(RegExp(r'\s+[-–—]\s+')).first.trim();
+
 /// Titre sans ses invités.
 String withoutGuests(String title) =>
     title.replaceAll(_feat, ' ').replaceAll(_spaces, ' ').trim();
@@ -298,7 +302,8 @@ CleanName cleanName(Song song, Set<String> known) {
 
 /// Nom de fichier « Artiste - Titre.mp3 », accepté par Android.
 String fileNameFor(String title, String artist) {
-  final name = (artist.isEmpty ? title : '$artist - $title')
+  final by = artist.replaceAll(RegExp(r'\s*;\s*'), ' & ');
+  final name = (artist.isEmpty ? title : '$by - $title')
       .replaceAll(RegExp(r'\s*[/\\|]\s*'), ' - ')
       .replaceAll(':', ' -')
       .replaceAll('"', "'")

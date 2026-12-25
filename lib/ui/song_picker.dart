@@ -81,7 +81,7 @@ class _SongPickerState extends State<SongPicker> {
                       song.artist.isEmpty
                           ? null
                           : Text(
-                            song.artist,
+                            song.by,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

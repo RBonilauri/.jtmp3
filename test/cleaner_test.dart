@@ -213,8 +213,13 @@ void main() {
 
     test('styles : le plus voté, le plus précis', () {
       expect(genreFromTags([('pop rap', 5), ('rock', 2)]), 'Rap');
-      expect(genreFromTags([('seen live', 9), ('Dubstep', 1)]), 'Électro');
-      expect(genreFromTags([('dub', 1)]), 'Reggae');
+      expect(genreFromTags([('seen live', 9), ('Dubstep', 1)]), 'Dubstep');
+      expect(
+        genreFromTags([('rock', 9), ('alternative rock', 3), ('trap', 1)]),
+        'Rock alternatif',
+      );
+      expect(genreFromTags([('dub', 1)]), 'Dub');
+      expect(genreFromTags([('reggae', 1)]), 'Reggae');
       expect(genreFromTags([('british', 4)]), '');
     });
 

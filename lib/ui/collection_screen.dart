@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/group_add.dart';
+import '../core/library_index.dart';
 import '../core/play_order.dart';
 import '../core/song.dart';
 import '../core/song_group.dart';
@@ -63,10 +64,20 @@ class AutoPlaylistScreen extends StatelessWidget {
 }
 
 /// Morceaux d'un artiste, d'un album ou d'un style.
-class GroupScreen extends StatelessWidget {
+class GroupScreen extends StatefulWidget {
   const GroupScreen({super.key, required this.group});
 
   final SongGroup group;
+
+  @override
+  State<GroupScreen> createState() => _GroupScreenState();
+}
+
+class _GroupScreenState extends State<GroupScreen> {
+  SongGroup get group => widget.group;
+
+  /// Sous-style choisi dans la page d'un grand style.
+  String? _sub;
 
   SongGroup? _current(LibraryController library) {
     final groups = library.allOf(group.kind);
@@ -80,6 +91,35 @@ class GroupScreen extends StatelessWidget {
       (a, b) => a == null || shared(b) > shared(a) ? b : a,
     );
     return best == null || shared(best) == 0 ? null : best;
+  }
+
+  Future<void> _move(LibraryController library, SongGroup style) async {
+    final roots = [
+      for (final g in library.allOf(GroupKind.genre))
+        if (g.parent.isEmpty && !g.unknown && g.id != style.id) g.title,
+    ]..sort((a, b) => fold(a).compareTo(fold(b)));
+    final chosen = await showDialog<String>(
+      context: context,
+      builder:
+          (dialog) => SimpleDialog(
+            title: Text('Ranger « ${style.title} » dans'),
+            children: [
+              for (final name in ['', ...roots])
+                SimpleDialogOption(
+                  onPressed: () => Navigator.of(dialog).pop(name),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
+                  ),
+                  child: Text(
+                    name.isEmpty ? "Rien, c'est un grand style" : name,
+                  ),
+                ),
+            ],
+          ),
+    );
+    if (chosen == null) return;
+    library.setStyleParent(style.title, chosen.isEmpty ? null : chosen);
   }
 
   Future<void> _add(BuildContext context, SongGroup now) async {
@@ -142,9 +182,18 @@ class GroupScreen extends StatelessWidget {
       listenable: library,
       builder: (context, _) {
         // Relu à chaque fois : une modification peut déplacer des morceaux.
-        final now = _current(library);
+        final whole = _current(library);
+        final subs =
+            whole == null || whole.kind != GroupKind.genre
+                ? const <SongGroup>[]
+                : ([
+                  ...library
+                      .allOf(GroupKind.genre)
+                      .where((g) => g.parent == whole.id),
+                ]..sort((a, b) => b.songs.length - a.songs.length));
+        final now = subs.where((g) => g.id == _sub).firstOrNull ?? whole;
         return _SongPage(
-          title: now?.title ?? group.title,
+          title: whole?.title ?? group.title,
           subtitle: now?.subtitle ?? '',
           actions: [
             if (now != null && !now.unknown && now.kind == GroupKind.album)
@@ -159,10 +208,29 @@ class GroupScreen extends StatelessWidget {
                 onPressed: () => _add(context, now),
                 icon: const Icon(Icons.add),
               ),
+            if (now != null && !now.unknown && now.kind == GroupKind.genre)
+              PopupMenuButton<VoidCallback>(
+                tooltip: 'Options du style',
+                onSelected: (run) => run(),
+                itemBuilder:
+                    (_) => [
+                      PopupMenuItem(
+                        value: () => _move(library, now),
+                        child: Text('Ranger « ${now.title} » ailleurs'),
+                      ),
+                    ],
+              ),
           ],
           songs: now?.songs ?? const [],
+          guests: now?.guestSongs ?? const [],
           above:
-              now == null || now.kind != GroupKind.artist || now.unknown
+              subs.isNotEmpty
+                  ? _SubStyles(
+                    all: subs,
+                    chosen: _sub,
+                    onChosen: (id) => setState(() => _sub = id),
+                  )
+                  : now == null || now.kind != GroupKind.artist || now.unknown
                   ? null
                   : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -172,16 +240,17 @@ class GroupScreen extends StatelessWidget {
                         albums: albumsWith(now, library.allOf(GroupKind.album)),
                       ),
                       ArtistTop(artist: now),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(20, 4, 20, 4),
-                        child: Text(
-                          'Morceaux',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
+                      if (now.songs.isNotEmpty)
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(20, 4, 20, 4),
+                          child: Text(
+                            'Morceaux',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
           empty: Message(
@@ -300,6 +369,46 @@ class PlaylistScreen extends StatelessWidget {
   }
 }
 
+/// Sous-styles d'un grand style, pour n'en voir qu'un.
+class _SubStyles extends StatelessWidget {
+  const _SubStyles({
+    required this.all,
+    required this.chosen,
+    required this.onChosen,
+  });
+
+  final List<SongGroup> all;
+  final String? chosen;
+  final ValueChanged<String?> onChosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+      child: Wrap(
+        spacing: 8,
+        children: [
+          for (final g in [null, ...all])
+            ChoiceChip(
+              label: Text(
+                g == null ? 'Tout' : '${g.title} (${g.songs.length})',
+              ),
+              selected: g?.id == chosen,
+              showCheckmark: false,
+              selectedColor: scheme.secondary,
+              labelStyle: TextStyle(
+                color: g?.id == chosen ? scheme.onSecondary : scheme.onSurface,
+              ),
+              side: BorderSide(color: scheme.outlineVariant),
+              onSelected: (_) => onChosen(g?.id),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Albums d'un artiste, à faire glisser de côté.
 class _Albums extends StatelessWidget {
   const _Albums({required this.albums});
@@ -388,6 +497,7 @@ class _SongPage extends StatefulWidget {
     required this.title,
     required this.subtitle,
     required this.songs,
+    this.guests = const [],
     this.actions = const [],
     this.empty,
     this.above,
@@ -398,6 +508,9 @@ class _SongPage extends StatefulWidget {
   final String title;
   final String subtitle;
   final List<Song> songs;
+
+  /// Morceaux où l'artiste est invité, après les siens.
+  final List<Song> guests;
   final List<Widget> actions;
   final Widget? empty;
 
@@ -414,6 +527,11 @@ class _SongPageState extends State<_SongPage> {
   final _selection = Selection();
 
   List<Song> get songs => widget.songs;
+  List<Song> get guests => widget.guests;
+  List<Song> get _all => [...songs, ...guests];
+
+  /// Lus par « Lire » : ses morceaux, ou ses featurings s'il n'a que ça.
+  List<Song> get _played => songs.isEmpty ? guests : songs;
 
   @override
   void dispose() {
@@ -446,7 +564,7 @@ class _SongPageState extends State<_SongPage> {
                 preferredSize: const Size.fromHeight(kToolbarHeight),
                 child: SafeArea(
                   bottom: false,
-                  child: SelectionBar(selection: _selection, shown: songs),
+                  child: SelectionBar(selection: _selection, shown: _all),
                 ),
               )
               : AppBar(
@@ -463,7 +581,7 @@ class _SongPageState extends State<_SongPage> {
           active
               ? SelectionActions(
                 selection: _selection,
-                songs: songs,
+                songs: _all,
                 onRemove:
                     widget.onRemove == null
                         ? null
@@ -478,7 +596,7 @@ class _SongPageState extends State<_SongPage> {
                 SliverToBoxAdapter(child: _header(context)),
                 if (widget.above != null && !active)
                   SliverToBoxAdapter(child: widget.above),
-                if (songs.isEmpty)
+                if (_all.isEmpty)
                   SliverToBoxAdapter(child: widget.empty)
                 else if (move != null)
                   SliverReorderableList(
@@ -491,6 +609,7 @@ class _SongPageState extends State<_SongPage> {
                           color: scheme.surface,
                           child: _tile(
                             context,
+                            songs,
                             i,
                             ReorderableDragStartListener(
                               index: i,
@@ -509,8 +628,28 @@ class _SongPageState extends State<_SongPage> {
                   SliverFixedExtentList.builder(
                     itemExtent: SongTile.extentOf(context),
                     itemCount: songs.length,
-                    itemBuilder: (context, i) => _tile(context, i, null),
+                    itemBuilder: (context, i) => _tile(context, songs, i, null),
                   ),
+                if (guests.isNotEmpty) ...[
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
+                      child: Text(
+                        'En featuring',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SliverFixedExtentList.builder(
+                    itemExtent: SongTile.extentOf(context),
+                    itemCount: guests.length,
+                    itemBuilder:
+                        (context, i) => _tile(context, guests, i, null),
+                  ),
+                ],
                 const SliverToBoxAdapter(child: SizedBox(height: 16)),
               ],
             ),
@@ -518,7 +657,12 @@ class _SongPageState extends State<_SongPage> {
     );
   }
 
-  Widget _tile(BuildContext context, int i, Widget? trailing) {
+  Widget _tile(
+    BuildContext context,
+    List<Song> songs,
+    int i,
+    Widget? trailing,
+  ) {
     final playback = Services.of(context).playback;
     final song = songs[i];
     return SongTile(
@@ -549,7 +693,7 @@ class _SongPageState extends State<_SongPage> {
         children: [
           Row(
             children: [
-              Cover(song: songs.firstOrNull, size: 96, radius: 14),
+              Cover(song: _played.firstOrNull, size: 96, radius: 14),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -569,7 +713,11 @@ class _SongPageState extends State<_SongPage> {
                     Text(
                       [
                         if (widget.subtitle.isNotEmpty) widget.subtitle,
-                        songCount(songs.length),
+                        if (songs.isNotEmpty || guests.isEmpty)
+                          songCount(songs.length),
+                        if (guests.isNotEmpty)
+                          '${guests.length} featuring'
+                              '${guests.length > 1 ? 's' : ''}',
                       ].join(' · '),
                       style: TextStyle(color: scheme.onSurfaceVariant),
                     ),
@@ -578,7 +726,7 @@ class _SongPageState extends State<_SongPage> {
               ),
             ],
           ),
-          if (songs.isNotEmpty) ...[
+          if (_played.isNotEmpty) ...[
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
@@ -589,7 +737,7 @@ class _SongPageState extends State<_SongPage> {
                     if (playback.mode == PlayMode.shuffle) {
                       await playback.setMode(PlayMode.auto);
                     }
-                    await playback.playFrom(songs, 0);
+                    await playback.playFrom(_played, 0);
                   },
                   icon: const Icon(Icons.play_arrow),
                   label: const Text('Lire'),
@@ -598,8 +746,8 @@ class _SongPageState extends State<_SongPage> {
                   onPressed: () async {
                     await playback.setMode(PlayMode.shuffle);
                     await playback.playFrom(
-                      songs,
-                      Random().nextInt(songs.length),
+                      _played,
+                      Random().nextInt(_played.length),
                     );
                   },
                   icon: const Icon(Icons.shuffle),
