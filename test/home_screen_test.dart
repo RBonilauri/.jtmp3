@@ -790,6 +790,27 @@ void main() {
     expect(find.text('Nora Vélin'), findsNothing);
   });
 
+  testWidgets("modifier l'album change tous ses morceaux", (tester) async {
+    final phone = FakePhone(songs);
+    await pump(tester, source: phone);
+    await tester.tap(find.text('Albums'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Phares'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip("Modifier l'album"));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('champ Titre')), findsNothing);
+    await tester.enterText(find.byKey(const Key('champ Album')), 'Balises');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(phone.seen.where((s) => s.album == 'Balises').length, 30);
+    expect(phone.seen.where((s) => s.album == 'Phares'), isEmpty);
+    expect(phone.seen.where((s) => s.album == 'Mineur').length, 30);
+    // La page de l'album suit le nouveau nom.
+    expect(find.text('Balises'), findsOneWidget);
+  });
+
   testWidgets('titre corrigé : playlist et lecture en cours suivent', (
     tester,
   ) async {

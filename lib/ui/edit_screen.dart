@@ -12,17 +12,25 @@ import 'song_actions.dart';
 import 'style_sheet.dart';
 
 /// Ouvre la modification de [songs]. Vrai si des fichiers ont été modifiés.
-Future<bool> openEditor(BuildContext context, List<Song> songs) async =>
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute<bool>(builder: (_) => EditScreen(songs: songs))) ??
+/// [album] : ce sont tous les morceaux d'un album, modifiés d'un coup.
+Future<bool> openEditor(
+  BuildContext context,
+  List<Song> songs, {
+  bool album = false,
+}) async =>
+    await Navigator.of(context).push(
+      MaterialPageRoute<bool>(
+        builder: (_) => EditScreen(songs: songs, album: album),
+      ),
+    ) ??
     false;
 
 /// Infos d'un ou plusieurs morceaux, écrites dans les MP3.
 class EditScreen extends StatefulWidget {
-  const EditScreen({super.key, required this.songs});
+  const EditScreen({super.key, required this.songs, this.album = false});
 
   final List<Song> songs;
+  final bool album;
 
   @override
   State<EditScreen> createState() => _EditScreenState();
@@ -31,7 +39,7 @@ class EditScreen extends StatefulWidget {
 class _EditScreenState extends State<EditScreen> {
   late final Services _services = Services.of(context);
   List<Song> get _songs => widget.songs;
-  bool get _single => _songs.length == 1;
+  bool get _single => _songs.length == 1 && !widget.album;
 
   late final _oldTitle = _single ? _songs.first.title : null;
   late final _oldArtist = common(_songs, (s) => s.artist);
@@ -123,7 +131,9 @@ class _EditScreenState extends State<EditScreen> {
           icon: const Icon(Icons.close),
         ),
         title: Text(
-          _single
+          widget.album
+              ? "Modifier l'album"
+              : _single
               ? 'Modifier le morceau'
               : 'Modifier ${_songs.length} morceaux',
         ),
@@ -181,7 +191,7 @@ class _EditScreenState extends State<EditScreen> {
               children: [
                 Text(
                   problem ??
-                      (_single
+                      (_songs.length == 1
                           ? 'Écrit dans le fichier MP3. Annulable.'
                           : 'Écrit dans les ${_songs.length} fichiers MP3. '
                               'Annulable.'),

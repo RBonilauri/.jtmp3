@@ -11,6 +11,7 @@ import '../data/listening.dart';
 import 'artist_stats.dart';
 import 'cover.dart';
 import 'edit_run.dart';
+import 'edit_screen.dart';
 import 'group_tile.dart';
 import 'message.dart';
 import 'player_bar.dart';
@@ -146,6 +147,12 @@ class GroupScreen extends StatelessWidget {
           title: now?.title ?? group.title,
           subtitle: now?.subtitle ?? '',
           actions: [
+            if (now != null && !now.unknown && now.kind == GroupKind.album)
+              IconButton(
+                tooltip: "Modifier l'album",
+                onPressed: () => openEditor(context, now.songs, album: true),
+                icon: const Icon(Icons.edit_outlined),
+              ),
             if (now != null && !now.unknown)
               IconButton(
                 tooltip: 'Ajouter des morceaux',
