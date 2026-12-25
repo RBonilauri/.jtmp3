@@ -7,7 +7,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
+import android.util.Log;
 
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -22,6 +25,7 @@ public class NatifPlugin implements FlutterPlugin, MethodChannel.MethodCallHandl
     private static final ExecutorService WORK = Executors.newFixedThreadPool(2);
     private static final ExecutorService WIDGET = Executors.newSingleThreadExecutor();
     private static final ExecutorService SOUND = Executors.newSingleThreadExecutor();
+    private static final ExecutorService LEVEL = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     /** Canal vers Flutter une fois la dernière liste retrouvée. */
@@ -33,6 +37,7 @@ public class NatifPlugin implements FlutterPlugin, MethodChannel.MethodCallHandl
     /** Images du visualizer, envoyées à Flutter au fil de l'analyse. */
     private MethodChannel sound;
     private SoundReader reader;
+    private final Effects effects = new Effects();
 
     /** Transmet un bouton du widget ; faux si Flutter n'est pas encore prêt. */
     static boolean command(String name) {
@@ -56,6 +61,7 @@ public class NatifPlugin implements FlutterPlugin, MethodChannel.MethodCallHandl
     public void onDetachedFromEngine(FlutterPluginBinding binding) {
         channel.setMethodCallHandler(null);
         stopSound();
+        effects.close();
         if (ready == channel) ready = null;
         WIDGET.execute(() -> PlayerWidget.stopped(context));
     }
@@ -95,6 +101,23 @@ public class NatifPlugin implements FlutterPlugin, MethodChannel.MethodCallHandl
                 stopSound();
                 result.success(null);
                 break;
+            case "effectsInfo":
+                result.success(effects.info(call.argument("session")));
+                break;
+            case "effects":
+                effects.apply(call.argument("session"), call.argument("gains"),
+                        call.argument("boost"));
+                result.success(null);
+                break;
+            case "loudness": {
+                Uri uri = Uri.parse(call.argument("uri"));
+                int ms = call.argument("ms");
+                LEVEL.execute(() -> {
+                    Double level = loudness(uri, ms);
+                    MAIN.post(() -> result.success(level));
+                });
+                break;
+            }
             case "ready":
                 ready = channel;
                 result.success(waiting);
@@ -111,6 +134,36 @@ public class NatifPlugin implements FlutterPlugin, MethodChannel.MethodCallHandl
             default:
                 result.notImplemented();
         }
+    }
+
+    /** Volume d'après trois extraits : bien plus rapide que tout écouter. */
+    private Double loudness(Uri uri, int ms) {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
+        LoudnessMeter[] meter = new LoudnessMeter[1];
+        AudioDecoder.Sink sink = new AudioDecoder.Sink() {
+            @Override
+            public void start(int rate) {
+                if (meter[0] == null) meter[0] = new LoudnessMeter(rate);
+            }
+
+            @Override
+            public void add(float[] left, float[] right, int length) {
+                meter[0].add(left, right, length);
+            }
+        };
+        try {
+            if (ms < 45000) {
+                AudioDecoder.decode(context, uri, 0, -1, sink, () -> false);
+            } else {
+                for (double part : new double[] {.2, .45, .7}) {
+                    AudioDecoder.decode(context, uri, (long) (ms * part * 1000), 12000000L,
+                            sink, () -> false);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            Log.w("jtmp3", "Volume non mesuré", e);
+        }
+        return meter[0] == null ? null : meter[0].result();
     }
 
     private void startSound(int token, String uri, int first) {

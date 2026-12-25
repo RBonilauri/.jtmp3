@@ -8,14 +8,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:jtmp3/core/app_release.dart';
+import 'package:jtmp3/core/library_index.dart';
 import 'package:jtmp3/core/play_order.dart';
 import 'package:jtmp3/core/song.dart';
 import 'package:jtmp3/data/cover_store.dart';
 import 'package:jtmp3/data/home_widget.dart';
 import 'package:jtmp3/data/library_controller.dart';
+import 'package:jtmp3/data/listening.dart';
 import 'package:jtmp3/data/playback.dart';
 import 'package:jtmp3/data/playlist_controller.dart';
+import 'package:jtmp3/data/sleep_timer.dart';
 import 'package:jtmp3/data/sound_analysis.dart';
+import 'package:jtmp3/data/sound_effects.dart';
 import 'package:jtmp3/data/tag_editor.dart';
 import 'package:jtmp3/data/theme_setting.dart';
 import 'package:jtmp3/data/trash.dart';
@@ -23,6 +27,8 @@ import 'package:jtmp3/data/update_controller.dart';
 import 'package:jtmp3/data/visualizer_setting.dart';
 import 'package:jtmp3/ui/app.dart';
 import 'package:jtmp3/ui/services.dart';
+import 'package:jtmp3/ui/song_tile.dart';
+import 'package:jtmp3/ui/sound_sheet.dart';
 import 'package:jtmp3/ui/flower.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -80,6 +86,11 @@ class FakePlayback extends Playback {
   Duration get duration => current?.duration ?? Duration.zero;
   @override
   Duration get now => position.value;
+  @override
+  final ValueNotifier<int?> audioSession = ValueNotifier(null);
+  double volume = 1;
+  @override
+  Future<void> setVolume(double v) async => volume = v;
 
   Future<void> _set(void Function() change) async {
     change();
@@ -209,6 +220,7 @@ Future<FakePlayback> pump(
   final phone = source ?? FakePhone(songs);
   final library = LibraryController(phone, prefs);
   final playlists = PlaylistController(prefs, library);
+  final effects = SoundEffects(prefs, playback, FakeTools());
   await tester.pumpWidget(
     RepaintBoundary(
       key: const Key('shot'),
@@ -221,6 +233,9 @@ Future<FakePlayback> pump(
           covers: FakeCovers(),
           trash: Trash(phone, phone, library, playback),
           widget: HomeWidget(natif ?? FakeNatif(), playback, FakeCovers()),
+          listening: Listening(prefs, playback, library),
+          effects: effects,
+          sleep: SleepTimer(playback, effects),
           theme: ThemeSetting(prefs),
           visualizer: VisualizerSetting(prefs),
           sound: SoundAnalysis(sound ?? FakeSound()),
@@ -235,6 +250,15 @@ Future<FakePlayback> pump(
   );
   await tester.pumpAndSettle();
   return playback;
+}
+
+Future<void> sortBy(WidgetTester tester, String label) async {
+  await tester.tap(find.byTooltip('Trier'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label));
+  await tester.pump();
+  await tester.tap(find.text('Confirmer'));
+  await tester.pumpAndSettle();
 }
 
 Future<void> openPlaylists(WidgetTester tester) async {
@@ -320,8 +344,7 @@ void main() {
 
   testWidgets('tri par date : sans lettres, et choix retenu', (tester) async {
     await pump(tester);
-    await tester.tap(find.text('Ajoutés récemment'));
-    await tester.pumpAndSettle();
+    await sortBy(tester, "Date d'ajout");
     expect(find.byKey(const Key('alphabet-bar')), findsNothing);
     final newest = songs.reduce((a, b) => a.addedAt.isAfter(b.addedAt) ? a : b);
     final top = tester.getTopLeft(find.byType(ListView)).dy;
@@ -967,6 +990,145 @@ void main() {
     await tester.pumpAndSettle();
     expect(painting, findsNothing);
     expect(sound.stops, 1);
+  });
+
+  testWidgets('tout lire suit le mode en cours', (tester) async {
+    final playback = await pump(tester);
+    await tester.tap(find.text('Tout lire'));
+    await tester.pumpAndSettle();
+    expect(playback.queue, hasLength(songs.length));
+    expect(playback.current!.title, 'Aube');
+    await tester.enterText(find.byType(TextField), 'nora');
+    await tester.pumpAndSettle();
+    await playback.setMode(PlayMode.shuffle);
+    await tester.tap(find.text('Tout lire'));
+    await tester.pumpAndSettle();
+    expect(playback.queue, hasLength(30));
+    expect(playback.queue.every((q) => q.song.artist == 'Nora Velin'), isTrue);
+  });
+
+  testWidgets('annuler le tri ne change rien', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byTooltip('Trier'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Artiste'));
+    await tester.pump();
+    await tester.tap(find.text('Annuler'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aube'), findsOneWidget);
+    await sortBy(tester, 'Artiste');
+    expect(find.text('Aube'), findsNothing);
+    expect(find.text('Atlas Mineur'), findsWidgets);
+    // Les lettres suivent les artistes.
+    expect(find.byKey(const Key('alphabet-bar')), findsOneWidget);
+  });
+
+  testWidgets('tri manuel : déplacer, monter en haut, retenir', (tester) async {
+    await pump(tester);
+    await sortBy(tester, 'Trier manuellement');
+    expect(find.text('Aube'), findsOneWidget);
+    final handles = find.byIcon(Icons.drag_handle);
+    final height = SongTile.extentOf(tester.element(find.text('Aube')));
+    final drag = await tester.startGesture(tester.getCenter(handles.first));
+    await tester.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 6; i++) {
+      await drag.moveBy(Offset(0, height * 2.2 / 6));
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    double y(String t) => tester.getTopLeft(find.text(t)).dy;
+    expect(y('Aube'), greaterThan(y('Aube (live)')));
+
+    await tester.tap(find.byTooltip('Sélectionner'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choisis des morceaux'), findsOneWidget);
+    await tester.tap(find.text('Aube de nuit'));
+    await tester.pump();
+    await tester.tap(find.text('En haut'));
+    await tester.pumpAndSettle();
+    expect(y('Aube de nuit'), lessThan(y('Aube bleu')));
+    expect(y('Aube de nuit'), lessThan(y('Aube')));
+
+    // Retrouvé à l'ouverture suivante, avec les nouveaux MP3 en premier.
+    final prefs = await SharedPreferences.getInstance();
+    final fresh = Song(
+      id: 'neuf',
+      title: 'Zz neuf',
+      artist: '',
+      uri: 'content://neuf',
+      addedAt: DateTime(2027),
+      duration: const Duration(minutes: 2),
+    );
+    final again = LibraryController(FakePhone([...songs, fresh]), prefs);
+    await again.load();
+    expect(again.sortOf(), SortMode.manual);
+    expect(again.sorted.first.title, 'Zz neuf');
+    expect(again.sorted[1].title, 'Aube de nuit');
+    expect(again.sorted, hasLength(songs.length + 1));
+  });
+
+  testWidgets('chaque onglet garde son tri', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Albums'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Sélectionner'), findsNothing);
+    await sortBy(tester, 'Nombre de morceaux');
+    await tester.tap(find.text('Morceaux'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aube'), findsOneWidget);
+    expect(find.byKey(const Key('alphabet-bar')), findsOneWidget);
+  });
+
+  testWidgets('playlists automatiques', (tester) async {
+    final playback = await pump(tester);
+    await openPlaylists(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Jamais écoutés'), findsOneWidget);
+    await playback.playFrom(songs, 0);
+    for (var s = 0; s <= 32; s++) {
+      playback.position.value = Duration(seconds: s);
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Les plus écoutés'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SongTile), findsOneWidget);
+    expect(find.text(songs[0].title), findsWidgets);
+  });
+
+  testWidgets('égaliseur et minuterie depuis la page de lecture', (
+    tester,
+  ) async {
+    final playback = await pump(tester);
+    await playback.playFrom(songs, 0);
+    playback.audioSession.value = 7;
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('open-player')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Son et minuterie'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Égaliseur'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Basses'));
+    await tester.pumpAndSettle();
+    expect(find.text('+6 dB'), findsOneWidget);
+    expect(playback.volume, lessThan(1));
+    await tester.tapAt(const Offset(180, 40));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Son et minuterie'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Minuterie de sommeil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('30 min'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('30 min'), findsWidgets);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.tap(find.byType(SleepChip));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Arrêter la minuterie'));
+    await tester.pumpAndSettle();
+    expect(playback.playing, isTrue);
   });
 
   testWidgets('ajout du widget, ou marche à suivre', (tester) async {

@@ -50,6 +50,7 @@ class AudioPlayback extends Playback {
         onError: (Object e) => debugPrint('Lecture : $e'),
       ),
       _player.positionStream.listen((p) => position.value = p),
+      _player.androidAudioSessionIdStream.listen((i) => audioSession.value = i),
       _player.errorStream.listen((e) {
         debugPrint('Erreur de lecture : $e');
         _report();
@@ -91,6 +92,10 @@ class AudioPlayback extends Playback {
   final ValueNotifier<Duration> position = ValueNotifier(Duration.zero);
   @override
   Duration get now => _player.position;
+  @override
+  final ValueNotifier<int?> audioSession = ValueNotifier(null);
+  @override
+  Future<void> setVolume(double volume) => _player.setVolume(volume);
   @override
   final ValueNotifier<String?> error = ValueNotifier(null);
 
@@ -455,6 +460,7 @@ class AudioPlayback extends Playback {
     }
     _player.dispose();
     position.dispose();
+    audioSession.dispose();
     error.dispose();
     super.dispose();
   }

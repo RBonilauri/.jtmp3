@@ -14,16 +14,25 @@ class IndexedList<T> extends StatefulWidget {
     required this.onRefresh,
     required this.resetKey,
     this.letterOf,
+    this.onMove,
+    this.keyOf,
   });
 
   final List<T> items;
   final double extent;
-  final Widget Function(BuildContext context, T item) itemBuilder;
+
+  /// `handle` est la poignée pour déplacer la ligne, si [onMove] est donné.
+  final Widget Function(BuildContext context, T item, Widget? handle)
+  itemBuilder;
   final Future<void> Function() onRefresh;
 
   /// Remonte en haut quand cette valeur change (tri, recherche).
   final Object resetKey;
   final String Function(T item)? letterOf;
+
+  /// Déplace une ligne de `from` à `to`, une fois retirée. Demande [keyOf].
+  final void Function(int from, int to)? onMove;
+  final String Function(T item)? keyOf;
 
   @override
   State<IndexedList<T>> createState() => _IndexedListState<T>();
@@ -68,20 +77,54 @@ class _IndexedListState<T> extends State<IndexedList<T>>
     );
   }
 
+  Widget _movable(void Function(int, int) move) => CustomScrollView(
+    controller: _scroll,
+    physics: const AlwaysScrollableScrollPhysics(),
+    slivers: [
+      SliverReorderableList(
+        itemCount: widget.items.length,
+        itemExtent: widget.extent,
+        onReorderItem: move,
+        itemBuilder:
+            (context, i) => Material(
+              key: ValueKey(widget.keyOf!(widget.items[i])),
+              color: Theme.of(context).colorScheme.surface,
+              child: widget.itemBuilder(
+                context,
+                widget.items[i],
+                ReorderableDragStartListener(
+                  index: i,
+                  child: const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Icon(Icons.drag_handle, semanticLabel: 'Déplacer'),
+                  ),
+                ),
+              ),
+            ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final move = widget.onMove;
     final list = RefreshIndicator(
       onRefresh: widget.onRefresh,
-      child: ListView.builder(
-        controller: _scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        itemExtent: widget.extent,
-        itemCount: widget.items.length,
-        itemBuilder:
-            (context, i) => widget.itemBuilder(context, widget.items[i]),
-      ),
+      child:
+          move != null
+              ? _movable(move)
+              : ListView.builder(
+                controller: _scroll,
+                physics: const AlwaysScrollableScrollPhysics(),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                itemExtent: widget.extent,
+                itemCount: widget.items.length,
+                itemBuilder:
+                    (context, i) =>
+                        widget.itemBuilder(context, widget.items[i], null),
+              ),
     );
     if (widget.letterOf == null) {
       return Scrollbar(

@@ -7,6 +7,7 @@ import 'player_controls.dart';
 import 'queue_sheet.dart';
 import 'services.dart';
 import 'song_actions.dart';
+import 'sound_sheet.dart';
 import 'visualizer.dart';
 
 Future<void> openPlayer(BuildContext context) {
@@ -57,7 +58,12 @@ class PlayerScreen extends StatelessWidget {
                           onPressed: () => Navigator.of(context).pop(),
                           icon: const Icon(Icons.keyboard_arrow_down),
                         ),
-                        const Spacer(),
+                        const Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: SleepChip(),
+                          ),
+                        ),
                         ListenableBuilder(
                           listenable: services.visualizer,
                           builder: (context, _) {
@@ -83,6 +89,21 @@ class PlayerScreen extends StatelessWidget {
                           tooltip: 'Ajouter à une playlist',
                           onPressed: () => showAddToPlaylist(context, [song]),
                           icon: const Icon(Icons.playlist_add),
+                        ),
+                        PopupMenuButton<void Function(BuildContext)>(
+                          tooltip: 'Son et minuterie',
+                          onSelected: (open) => open(context),
+                          itemBuilder:
+                              (_) => const [
+                                PopupMenuItem(
+                                  value: showSleepTimer,
+                                  child: Text('Minuterie de sommeil'),
+                                ),
+                                PopupMenuItem(
+                                  value: showEqualizer,
+                                  child: Text('Égaliseur'),
+                                ),
+                              ],
                         ),
                       ],
                     ),

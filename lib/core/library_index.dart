@@ -1,6 +1,6 @@
 import 'song.dart';
 
-enum SortMode { title, recent }
+enum SortMode { recent, title, artist, count, manual }
 
 /// Repère des titres qui commencent par un chiffre ou un symbole (en tête).
 const symbolLetter = '#';
@@ -75,14 +75,53 @@ List<T> sortEntries<T>(
   return [for (final k in keyed) k.item];
 }
 
-List<Song> sortSongs(List<Song> songs, SortMode mode) => sortEntries(
-  songs,
-  mode,
-  title: (s) => s.title,
-  letter: (s) => letterOf(s.title),
-  date: (s) => s.addedAt,
-  id: (s) => s.id,
-);
+List<Song> sortSongs(List<Song> songs, SortMode mode) {
+  final sorted = sortEntries(
+    songs,
+    mode,
+    title: (s) => s.title,
+    letter: (s) => letterOf(s.title),
+    date: (s) => s.addedAt,
+    id: (s) => s.id,
+  );
+  return mode == SortMode.artist ? sortByName(sorted, sortArtist) : sorted;
+}
+
+/// Artiste pour le tri. Sans étiquette, « Kavinsky - Nightcall » donne
+/// Kavinsky ; vide si rien ne l'indique.
+String sortArtist(Song song) {
+  if (song.artist.isNotEmpty) return song.artist;
+  final cut = song.title.indexOf(' - ');
+  return cut > 0 ? song.title.substring(0, cut) : '';
+}
+
+/// Lettre d'un nom, qui range les noms vides tout à la fin.
+String letterOfName(String name) => name.isEmpty ? otherLetter : letterOf(name);
+
+/// Range par [name] et garde l'ordre actuel entre noms égaux.
+List<T> sortByName<T>(List<T> items, String Function(T) name) {
+  final keyed = [
+    for (final (i, item) in items.indexed)
+      (
+        item: item,
+        place: i,
+        empty: name(item).isEmpty ? 1 : 0,
+        rank: alphabet.indexOf(letterOfName(name(item))),
+        key: fold(name(item)),
+      ),
+  ];
+  keyed.sort((a, b) {
+    for (final c in [
+      a.empty - b.empty,
+      a.rank - b.rank,
+      a.key.compareTo(b.key),
+    ]) {
+      if (c != 0) return c;
+    }
+    return a.place - b.place;
+  });
+  return [for (final k in keyed) k.item];
+}
 
 /// Éléments dont [text] contient tous les mots de [query].
 List<T> searchEntries<T>(List<T> items, String query, String Function(T) text) {

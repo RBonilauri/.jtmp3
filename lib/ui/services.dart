@@ -3,9 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../data/cover_store.dart';
 import '../data/home_widget.dart';
 import '../data/library_controller.dart';
+import '../data/listening.dart';
 import '../data/playback.dart';
 import '../data/playlist_controller.dart';
+import '../data/sleep_timer.dart';
 import '../data/sound_analysis.dart';
+import '../data/sound_effects.dart';
 import '../data/tag_editor.dart';
 import '../data/theme_setting.dart';
 import '../data/trash.dart';
@@ -22,6 +25,9 @@ class Services {
     required this.editor,
     required this.trash,
     required this.widget,
+    required this.listening,
+    required this.effects,
+    required this.sleep,
     required this.theme,
     required this.visualizer,
     required this.sound,
@@ -35,6 +41,9 @@ class Services {
   final TagEditor editor;
   final Trash trash;
   final HomeWidget widget;
+  final Listening listening;
+  final SoundEffects effects;
+  final SleepTimer sleep;
   final ThemeSetting theme;
   final VisualizerSetting visualizer;
   final SoundAnalysis sound;

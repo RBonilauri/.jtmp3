@@ -80,4 +80,12 @@ class SongLookup {
         ? song
         : _bySignature[ref.signature];
   }
+
+  /// Retrouve aussi un morceau dont le titre a changé, à sa durée.
+  Song? findRenamed(SongRef ref) {
+    final song = _byId[ref.id];
+    return song != null && song.duration.inMilliseconds == ref.milliseconds
+        ? song
+        : find(ref);
+  }
 }

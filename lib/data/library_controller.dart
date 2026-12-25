@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/library_index.dart';
+import '../core/playlist.dart';
 import '../core/song.dart';
 import '../core/song_group.dart';
 import 'music_source.dart';
@@ -9,13 +12,33 @@ import 'music_source.dart';
 enum LibraryStatus { loading, needsPermission, ready, failed }
 
 class LibraryController extends ChangeNotifier {
-  LibraryController(this._source, this._prefs)
-    : _sort =
-          _prefs.getString(_sortKey) == SortMode.recent.name
-              ? SortMode.recent
-              : SortMode.title;
+  LibraryController(this._source, this._prefs) {
+    for (final kind in [null, ...GroupKind.values]) {
+      final saved = SortMode.values.asNameMap()[_prefs.getString(_key(kind))];
+      _sorts[kind] = sortsFor(kind).contains(saved) ? saved! : SortMode.title;
+    }
+  }
 
-  static const _sortKey = 'sort';
+  static String _key(GroupKind? kind) =>
+      kind == null ? 'sort' : 'sort.${kind.name}';
+  static const _manualKey = 'sort.manual';
+
+  /// Tris proposés pour les morceaux (`null`) ou pour un type de groupe.
+  static List<SortMode> sortsFor(GroupKind? kind) => switch (kind) {
+    null => const [
+      SortMode.recent,
+      SortMode.title,
+      SortMode.artist,
+      SortMode.manual,
+    ],
+    GroupKind.album => const [
+      SortMode.recent,
+      SortMode.title,
+      SortMode.artist,
+      SortMode.count,
+    ],
+    _ => const [SortMode.recent, SortMode.title, SortMode.count],
+  };
 
   final MusicSource _source;
   final SharedPreferences _prefs;
@@ -26,7 +49,7 @@ class LibraryController extends ChangeNotifier {
   bool refused = false;
 
   List<Song> _all = const [];
-  SortMode _sort;
+  final _sorts = <GroupKind?, SortMode>{};
   String _query = '';
 
   /// Tous les morceaux, triés : c'est l'ordre de lecture.
@@ -42,7 +65,8 @@ class LibraryController extends ChangeNotifier {
   List<SongGroup> albums = const [];
   List<SongGroup> genres = const [];
 
-  SortMode get sort => _sort;
+  /// Tri des morceaux, ou celui des groupes [kind].
+  SortMode sortOf([GroupKind? kind]) => _sorts[kind]!;
   String get query => _query;
 
   Future<void> load() async {
@@ -79,12 +103,70 @@ class LibraryController extends ChangeNotifier {
 
   Future<void> openSettings() => _source.openSettings();
 
-  void setSort(SortMode mode) {
-    if (mode == _sort) return;
-    _sort = mode;
-    _prefs.setString(_sortKey, mode.name).ignore();
+  void setSort(SortMode mode, [GroupKind? kind]) {
+    if (mode == _sorts[kind]) return;
+    // Le premier tri manuel part de l'ordre affiché.
+    if (mode == SortMode.manual && !_prefs.containsKey(_manualKey)) {
+      _saveManual(sorted);
+    }
+    _sorts[kind] = mode;
+    _prefs.setString(_key(kind), mode.name).ignore();
     _resort();
     notifyListeners();
+  }
+
+  /// Tri manuel : place le morceau [from] à [to], une fois retiré.
+  void moveSong(int from, int to) {
+    final songs = [...sorted];
+    songs.insert(to, songs.removeAt(from));
+    _setManual(songs);
+  }
+
+  /// Tri manuel : met [songs] en tête, dans leur ordre actuel.
+  void moveToTop(List<Song> songs) {
+    final ids = {for (final s in songs) s.id};
+    _setManual([
+      ...sorted.where((s) => ids.contains(s.id)),
+      ...sorted.where((s) => !ids.contains(s.id)),
+    ]);
+  }
+
+  void _setManual(List<Song> songs) {
+    _saveManual(songs);
+    sorted = songs;
+    _filter();
+    notifyListeners();
+  }
+
+  void _saveManual(List<Song> songs) =>
+      _prefs
+          .setString(
+            _manualKey,
+            jsonEncode([for (final s in songs) SongRef.of(s).toJson()]),
+          )
+          .ignore();
+
+  /// Ordre choisi à la main ; les nouveaux MP3 arrivent tout en haut.
+  List<Song> _manual() {
+    final recent = sortSongs(_all, SortMode.recent);
+    final source = _prefs.getString(_manualKey);
+    if (source == null) return recent;
+    try {
+      final lookup = SongLookup(_all);
+      final placed = {
+        for (final r in jsonDecode(source) as List<dynamic>)
+          if (lookup.findRenamed(SongRef.fromJson(r as Map<String, dynamic>))
+              case final song?)
+            song.id: song,
+      };
+      return [
+        ...recent.where((s) => !placed.containsKey(s.id)),
+        ...placed.values,
+      ];
+    } catch (e) {
+      debugPrint('Tri manuel illisible : $e');
+      return recent;
+    }
   }
 
   void setQuery(String query) {
@@ -94,10 +176,11 @@ class LibraryController extends ChangeNotifier {
   }
 
   void _resort() {
-    sorted = sortSongs(_all, _sort);
-    _artists = sortGroups(_artists, _sort);
-    _albums = sortGroups(_albums, _sort);
-    _genres = sortGroups(_genres, _sort);
+    final sort = sortOf();
+    sorted = sort == SortMode.manual ? _manual() : sortSongs(_all, sort);
+    _artists = sortGroups(_artists, sortOf(GroupKind.artist));
+    _albums = sortGroups(_albums, sortOf(GroupKind.album));
+    _genres = sortGroups(_genres, sortOf(GroupKind.genre));
     _filter();
   }
 

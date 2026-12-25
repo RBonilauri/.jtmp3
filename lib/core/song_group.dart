@@ -149,12 +149,22 @@ List<Song> _byTrack(List<Song> songs) {
   ];
 }
 
-List<SongGroup> sortGroups(List<SongGroup> groups, SortMode mode) =>
-    sortEntries(
-      groups,
-      mode,
-      title: (g) => g.title,
-      letter: (g) => g.letter,
-      date: (g) => g.addedAt,
-      id: (g) => g.id,
-    );
+List<SongGroup> sortGroups(List<SongGroup> groups, SortMode mode) {
+  final sorted = sortEntries(
+    groups,
+    mode,
+    title: (g) => g.title,
+    letter: (g) => g.letter,
+    date: (g) => g.addedAt,
+    id: (g) => g.id,
+  );
+  if (mode == SortMode.artist) return sortByName(sorted, (g) => g.subtitle);
+  if (mode == SortMode.count) {
+    final places = {for (final (i, g) in sorted.indexed) g: i};
+    sorted.sort((a, b) {
+      final bySize = b.songs.length - a.songs.length;
+      return bySize != 0 ? bySize : places[a]! - places[b]!;
+    });
+  }
+  return sorted;
+}

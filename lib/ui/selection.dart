@@ -16,6 +16,12 @@ class Selection extends ChangeNotifier {
   int get count => _ids.length;
   bool contains(Song song) => _ids.contains(song.id);
 
+  /// Montre les cases, sans rien cocher.
+  void begin() {
+    _active = true;
+    notifyListeners();
+  }
+
   void start(Song song) {
     _active = true;
     _ids.add(song.id);
@@ -72,7 +78,13 @@ class SelectionBar extends StatelessWidget {
             ),
             Expanded(
               child: Text(
-                n > 1 ? '$n morceaux' : '$n morceau',
+                n == 0
+                    ? 'Choisis des morceaux'
+                    : n > 1
+                    ? '$n morceaux'
+                    : '$n morceau',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
@@ -97,6 +109,7 @@ class SelectionActions extends StatelessWidget {
     required this.selection,
     required this.songs,
     this.onRemove,
+    this.onTop,
   });
 
   final Selection selection;
@@ -107,6 +120,9 @@ class SelectionActions extends StatelessWidget {
   /// Dans une playlist : en retire les morceaux.
   final void Function(List<Song> songs)? onRemove;
 
+  /// Tri manuel : place les morceaux en haut de la liste.
+  final void Function(List<Song> songs)? onTop;
+
   @override
   Widget build(BuildContext context) {
     final services = Services.of(context);
@@ -114,6 +130,7 @@ class SelectionActions extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final chosen = selection.of(songs);
     final remove = onRemove;
+    final top = onTop;
     Widget action(IconData icon, String label, VoidCallback run) => Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -168,6 +185,11 @@ class SelectionActions extends StatelessWidget {
               action(Icons.delete_outline, 'Supprimer', () async {
                 if (await deleteSongs(context, chosen)) selection.clear();
               }),
+              if (top != null)
+                action(Icons.vertical_align_top, 'En haut', () {
+                  selection.clear();
+                  top(chosen);
+                }),
               if (remove != null)
                 action(Icons.remove_circle_outline, 'Retirer', () {
                   selection.clear();

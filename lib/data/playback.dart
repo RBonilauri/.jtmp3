@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/play_order.dart';
@@ -20,11 +22,24 @@ abstract class Playback extends ChangeNotifier {
   Duration get now;
   Duration get duration;
 
+  /// Numéro donné par Android au son en cours, pour y poser l'égaliseur.
+  ValueListenable<int?> get audioSession;
+
+  /// Volume de la lecture, de 0 à 1, sans toucher à celui du téléphone.
+  Future<void> setVolume(double volume);
+
   /// Message à montrer si un fichier est illisible, sinon `null`.
   ValueListenable<String?> get error;
 
   Future<void> playFrom(List<Song> songs, int index);
   Future<void> toggle();
+
+  /// Lance [songs] selon le mode : au hasard en aléatoire, sinon du début.
+  Future<void> playAll(List<Song> songs) async {
+    if (songs.isEmpty) return;
+    final shuffled = mode == PlayMode.shuffle;
+    await playFrom(songs, shuffled ? Random().nextInt(songs.length) : 0);
+  }
 
   /// Places dans [queue] des morceaux dans leur ordre d'avant le mode aléatoire.
   List<int> get originalOrder;

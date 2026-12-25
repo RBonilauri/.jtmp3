@@ -5,6 +5,7 @@ import '../data/update_controller.dart';
 import 'history_screen.dart';
 import 'services.dart';
 import 'song_actions.dart';
+import 'sound_sheet.dart';
 import 'trash_screen.dart';
 
 Future<void> showSettings(
@@ -68,6 +69,9 @@ class SettingsSheet extends StatelessWidget {
                     onSelectionChanged: (s) => theme.choose(s.first),
                   ),
             ),
+            const SizedBox(height: 28),
+            const Text('Son', style: section),
+            const SoundOptions(),
             const SizedBox(height: 28),
             const Text("Écran d'accueil", style: section),
             ListTile(

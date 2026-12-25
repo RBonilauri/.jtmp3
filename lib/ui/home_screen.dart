@@ -3,13 +3,16 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/library_index.dart';
+import '../core/playlist.dart';
 import '../core/song.dart';
 import '../core/song_group.dart';
 import '../data/library_controller.dart';
+import '../data/listening.dart';
 import 'collapsible.dart';
 import 'collection_screen.dart';
 import 'group_tile.dart';
 import 'indexed_list.dart';
+import 'list_bar.dart';
 import 'message.dart';
 import 'player_bar.dart';
 import 'selection.dart';
@@ -157,6 +160,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   (context, _) => SelectionActions(
                     selection: _selection,
                     songs: _library.sorted,
+                    onTop:
+                        _library.sortOf() == SortMode.manual
+                            ? _library.moveToTop
+                            : null,
                   ),
             )
             : const PlayerBar(),
@@ -241,19 +248,29 @@ class _HomeScreenState extends State<HomeScreen> {
                     options: _options,
                     items: _library.visible,
                     extent: SongTile.extentOf(context),
-                    letterOf: (s) => letterOf(s.title),
+                    letterOf:
+                        (s) =>
+                            _library.sortOf() == SortMode.artist
+                                ? letterOfName(sortArtist(s))
+                                : letterOf(s.title),
                     onClear: _clearSearch,
+                    songsOf: (s) => [s],
+                    onSelect: _selection.begin,
+                    onMove: _selection.active ? null : _library.moveSong,
+                    keyOf: (s) => s.id,
                     itemBuilder: _song,
                   ),
                   _Page<SongGroup>(
                     library: _library,
                     options: _options,
+                    kind: GroupKind.artist,
+                    songsOf: (g) => g.songs,
                     items: _library.artists,
                     extent: GroupTile.extentOf(context),
                     letterOf: (g) => g.letter,
                     onClear: _clearSearch,
                     itemBuilder:
-                        (context, g) => GroupTile(
+                        (context, g, _) => GroupTile(
                           title: g.title,
                           subtitle: songCount(g.songs.length),
                           cover: g.songs.first,
@@ -264,12 +281,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   _Page<SongGroup>(
                     library: _library,
                     options: _options,
+                    kind: GroupKind.album,
+                    songsOf: (g) => g.songs,
                     items: _library.albums,
                     extent: GroupTile.extentOf(context),
-                    letterOf: (g) => g.letter,
+                    letterOf:
+                        (g) =>
+                            _library.sortOf(GroupKind.album) == SortMode.artist
+                                ? letterOfName(g.subtitle)
+                                : g.letter,
                     onClear: _clearSearch,
                     itemBuilder:
-                        (context, g) => GroupTile(
+                        (context, g, _) => GroupTile(
                           title: g.title,
                           subtitle: [
                             if (g.subtitle.isNotEmpty) g.subtitle,
@@ -282,12 +305,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   _Page<SongGroup>(
                     library: _library,
                     options: _options,
+                    kind: GroupKind.genre,
+                    songsOf: (g) => g.songs,
                     items: _library.genres,
                     extent: GroupTile.extentOf(context),
                     letterOf: (g) => g.letter,
                     onClear: _clearSearch,
                     itemBuilder:
-                        (context, g) => GroupTile(
+                        (context, g, _) => GroupTile(
                           title: g.title,
                           subtitle: songCount(g.songs.length),
                           cover: g.songs.first,
@@ -304,13 +329,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _song(BuildContext context, Song song) {
+  Widget _song(BuildContext context, Song song, Widget? handle) {
     final playback = _services.playback;
     return ListenableBuilder(
       listenable: playback,
       builder:
           (context, _) => SongTile(
             song: song,
+            trailing: handle,
             current: playback.current?.id == song.id,
             checked: _selection.active ? _selection.contains(song) : null,
             onLongPress:
@@ -335,7 +361,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// Un onglet : choix du tri, puis la liste.
+/// Un onglet : la barre d'actions, puis la liste.
 class _Page<T> extends StatelessWidget {
   const _Page({
     required this.library,
@@ -345,27 +371,48 @@ class _Page<T> extends StatelessWidget {
     required this.letterOf,
     required this.itemBuilder,
     required this.onClear,
+    required this.songsOf,
+    this.kind,
+    this.onSelect,
+    this.onMove,
+    this.keyOf,
   });
 
   final LibraryController library;
   final HideOnScroll options;
+
+  /// Type de groupe, `null` pour les morceaux.
+  final GroupKind? kind;
   final List<T> items;
   final double extent;
   final String Function(T) letterOf;
-  final Widget Function(BuildContext, T) itemBuilder;
+  final Widget Function(BuildContext, T, Widget? handle) itemBuilder;
   final Future<void> Function() onClear;
+  final List<Song> Function(T) songsOf;
+  final VoidCallback? onSelect;
+  final void Function(int from, int to)? onMove;
+  final String Function(T)? keyOf;
 
   @override
   Widget build(BuildContext context) {
     final searching = library.query.trim().isNotEmpty;
+    final sort = library.sortOf(kind);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Collapsible(
           shown: options,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 6, 20, 2),
-            child: _SortChips(library: library),
+          child: ListBar(
+            sort: sort,
+            sorts: LibraryController.sortsFor(kind),
+            onSort: (mode) => library.setSort(mode, kind),
+            onSelect: onSelect,
+            onPlay:
+                items.isEmpty
+                    ? null
+                    : () => Services.of(context).playback.playAll([
+                      for (final item in items) ...songsOf(item),
+                    ]),
           ),
         ),
         Expanded(
@@ -384,9 +431,17 @@ class _Page<T> extends StatelessWidget {
                     extent: extent,
                     itemBuilder: itemBuilder,
                     onRefresh: library.load,
-                    resetKey: (library.sort, library.query),
+                    resetKey: (sort, library.query),
+                    keyOf: keyOf,
+                    // Déplacer dans une partie de la liste n'a pas de sens.
+                    onMove:
+                        sort == SortMode.manual && !searching ? onMove : null,
                     letterOf:
-                        library.sort == SortMode.title && !searching
+                        const [
+                                  SortMode.title,
+                                  SortMode.artist,
+                                ].contains(sort) &&
+                                !searching
                             ? letterOf
                             : null,
                   ),
@@ -404,11 +459,22 @@ class _Playlists extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final playlists = Services.of(context).playlists;
+    final listening = Services.of(context).listening;
     final scheme = Theme.of(context).colorScheme;
     return ListenableBuilder(
-      listenable: playlists,
+      listenable: Listenable.merge([playlists, listening]),
       builder: (context, _) {
-        final shown = searchEntries(playlists.playlists, query, (p) => p.name);
+        // Favoris, puis celles qui se remplissent seules, puis les autres.
+        final all = playlists.playlists;
+        final shown = searchEntries<Object>(
+          [
+            ...all.where((p) => p.isFavorites),
+            ...AutoPlaylist.values,
+            ...all.where((p) => !p.isFavorites),
+          ],
+          query,
+          (p) => p is AutoPlaylist ? p.label : (p as Playlist).name,
+        );
         final searching = query.trim().isNotEmpty;
         return ListView.builder(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -427,7 +493,20 @@ class _Playlists extends StatelessWidget {
                 },
               );
             }
-            final playlist = shown[i];
+            final entry = shown[i];
+            if (entry is AutoPlaylist) {
+              return GroupTile(
+                title: entry.label,
+                subtitle: songCount(listening.songsOf(entry).length),
+                leading: _icon(switch (entry) {
+                  AutoPlaylist.most => Icons.trending_up,
+                  AutoPlaylist.recent => Icons.history,
+                  AutoPlaylist.never => Icons.explore_outlined,
+                }, scheme),
+                onTap: () => openAutoPlaylist(context, entry),
+              );
+            }
+            final playlist = entry as Playlist;
             final songs = playlists.songsOf(playlist.id);
             return GroupTile(
               title: playlist.name,
@@ -534,39 +613,4 @@ class _SearchField extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _SortChips extends StatelessWidget {
-  const _SortChips({required this.library});
-
-  final LibraryController library;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Wrap(
-      spacing: 8,
-      children: [
-        for (final (mode, label) in const [
-          (SortMode.title, 'A à Z'),
-          (SortMode.recent, 'Ajoutés récemment'),
-        ])
-          ChoiceChip(
-            label: Text(label),
-            selected: library.sort == mode,
-            showCheckmark: false,
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            selectedColor: scheme.secondary,
-            labelStyle: TextStyle(
-              fontSize: 13,
-              color:
-                  library.sort == mode ? scheme.onSecondary : scheme.onSurface,
-            ),
-            side: BorderSide(color: scheme.outlineVariant),
-            onSelected: (_) => library.setSort(mode),
-          ),
-      ],
-    );
-  }
 }

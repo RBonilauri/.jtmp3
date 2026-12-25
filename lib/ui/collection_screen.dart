@@ -7,6 +7,7 @@ import '../core/play_order.dart';
 import '../core/song.dart';
 import '../core/song_group.dart';
 import '../data/library_controller.dart';
+import '../data/listening.dart';
 import 'cover.dart';
 import 'edit_run.dart';
 import 'group_tile.dart';
@@ -28,6 +29,36 @@ void openGroup(BuildContext context, SongGroup group) =>
 
 void openPlaylist(BuildContext context, String id) =>
     _open(context, PlaylistScreen(id: id));
+
+void openAutoPlaylist(BuildContext context, AutoPlaylist playlist) =>
+    _open(context, AutoPlaylistScreen(playlist: playlist));
+
+/// Playlist remplie d'après les écoutes.
+class AutoPlaylistScreen extends StatelessWidget {
+  const AutoPlaylistScreen({super.key, required this.playlist});
+
+  final AutoPlaylist playlist;
+
+  @override
+  Widget build(BuildContext context) {
+    final listening = Services.of(context).listening;
+    return ListenableBuilder(
+      listenable: listening,
+      builder:
+          (context, _) => _SongPage(
+            title: playlist.label,
+            subtitle: '',
+            songs: listening.songsOf(playlist),
+            empty: Message(
+              title: 'Rien pour le moment',
+              body: playlist.empty,
+              action: 'Retour',
+              onAction: () async => Navigator.of(context).pop(),
+            ),
+          ),
+    );
+  }
+}
 
 /// Morceaux d'un artiste, d'un album ou d'un style.
 class GroupScreen extends StatelessWidget {

@@ -1,3 +1,4 @@
+import fr.pickles.jtmp3.natif.LoudnessMeter;
 import fr.pickles.jtmp3.natif.SoundAnalyzer;
 
 import java.util.ArrayList;
@@ -62,7 +63,26 @@ public class SoundCheck {
             check((later[7] & 255) > 200, "mélodie à droite");
             check(Math.abs(later[4] - 33) <= 1, "basse, temps " + beat + " : " + later[4]);
         }
+        // Valeurs de référence de la norme.
+        check(Math.abs(level(48000, 1, 1)) < .1, "volume maximal");
+        check(Math.abs(level(44100, .1, .1) + 20) < .1, "volume -20");
+        // Un long silence ne change pas le résultat.
+        check(Math.abs(level(44100, .1, 0) + 20) < .2, "silence ignoré");
+
         System.out.println("Analyse du son : tout est juste.");
+    }
+
+    static double level(int rate, double first, double second) {
+        LoudnessMeter meter = new LoudnessMeter(rate);
+        float[] pcm = new float[rate * 4];
+        for (int part = 0; part < 2; part++) {
+            for (int i = 0; i < pcm.length; i++) {
+                pcm[i] = (float) ((part == 0 ? first : second)
+                        * Math.sin(2 * Math.PI * 997 * i / rate));
+            }
+            meter.add(pcm, pcm, pcm.length);
+        }
+        return meter.result();
     }
 
     static double hz(int note) {
