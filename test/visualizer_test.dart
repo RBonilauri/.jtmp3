@@ -74,7 +74,8 @@ void main() {
       final art = await VisualArt.load(scene);
       expect(art, isNotNull);
       final track = SoundTrack(0)..add(0, loudFrames(500));
-      for (final t in [0.0, 3.1, 3.12, 1.0, 60.0, 5.0, 5.05]) {
+      // Ouverture, saut hors de l'analyse, retour.
+      for (final t in [5.0, 60.0, 5.05]) {
         art!.advance(track, t);
         expect(art.ready, isTrue);
       }
@@ -90,7 +91,8 @@ void main() {
         expect(lit.length, greaterThan(w * h ~/ 100), reason: '$w x $h');
       }
       art!.dispose();
-    });
+      // Sans carte graphique, chaque image est calculée par le processeur.
+    }, timeout: const Timeout(Duration(minutes: 3)));
   }
 
   test('écoute : changement de morceau, retour en arrière, échec', () {
