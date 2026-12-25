@@ -211,6 +211,7 @@ class _EditScreenState extends State<EditScreen> {
             mixed: _oldArtist == null,
             offers: library.expand((s) => artistsIn(s.artist)),
             several: true,
+            action: _fromTitle(),
             help: 'Pour un duo, sépare les deux noms par un point-virgule.',
           ),
           const SizedBox(height: 16),
@@ -329,6 +330,21 @@ class _EditScreenState extends State<EditScreen> {
         ),
   );
 
+  /// « Amy Macdonald - This Is the Life » : passe le début dans l'artiste.
+  Widget? _fromTitle() {
+    final cut = _single ? cutArtist(_title.text) : null;
+    if (cut == null) return null;
+    return TextButton.icon(
+      onPressed:
+          () => setState(() {
+            _artist.text = cut.artist;
+            _title.text = cut.title;
+          }),
+      icon: const Icon(Icons.content_paste_go, size: 18),
+      label: const Text('Depuis le titre'),
+    );
+  }
+
   Widget _label(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
     child: Text(
@@ -348,6 +364,7 @@ class _EditScreenState extends State<EditScreen> {
     Iterable<String>? offers,
     bool several = false,
     String? help,
+    Widget? action,
   }) {
     final scheme = Theme.of(context).colorScheme;
     // Avec plusieurs noms, les suggestions complètent le dernier.
@@ -360,7 +377,10 @@ class _EditScreenState extends State<EditScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _label(label),
+        if (action == null)
+          _label(label)
+        else
+          Row(children: [Expanded(child: _label(label)), action]),
         Semantics(
           label: label,
           child: TextField(

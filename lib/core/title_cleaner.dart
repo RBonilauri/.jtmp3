@@ -49,7 +49,11 @@ final _site = RegExp(
   caseSensitive: false,
 );
 final _feat = RegExp(
-  r'[(\[]?\s*\b(?:feat|ft|featuring)\b\.?\s+([^()\[\]]+?)\s*(?:[)\]]|$)',
+  // Entre parenthèses, jusqu'à la fermeture ; sinon jusqu'à un tiret, une
+  // parenthèse ou la fin : « Nora feat. Ali - Granit » garde « Granit ».
+  r'[(\[]\s*(?:feat|ft|featuring)\b\.?\s+([^()\[\]]+?)\s*[)\]]'
+  r'|\b(?:feat|ft|featuring)\b\.?\s+([^()\[\]]+?)\s*'
+  r'(?:[)\]]|$|(?=[(\[])|(?=\s[-–—|]\s))',
   caseSensitive: false,
 );
 final _producer = RegExp(
@@ -83,8 +87,21 @@ String nameKey(String text) => fold(text)
     .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
 
 /// Texte après « feat. », `null` sans invité.
-String? guestPart(String text) =>
-    _feat.firstMatch(text)?[1]?.split(RegExp(r'\s+[-–—]\s+')).first.trim();
+String? guestPart(String text) => _guest(_feat.firstMatch(text));
+
+String? _guest(Match? m) => (m?[1] ?? m?[2])?.trim();
+
+/// Coupe « Amy Macdonald - This Is the Life » au premier tiret, `null` s'il
+/// n'y a rien à couper.
+({String artist, String title})? cutArtist(String text) {
+  final cut = _separator.firstMatch(text);
+  if (cut == null) return null;
+  final artist = text.substring(0, cut.start).trim();
+  final title = text.substring(cut.end).trim();
+  return artist.isEmpty || title.isEmpty
+      ? null
+      : (artist: artist, title: title);
+}
 
 /// Titre sans ses invités.
 String withoutGuests(String title) =>
@@ -160,7 +177,7 @@ String _channel(String artist) =>
   String take(String text) =>
       text
           .replaceAllMapped(_feat, (m) {
-            guests ??= m[1]!.trim();
+            guests ??= _guest(m);
             return ' ';
           })
           .replaceAll(_spaces, ' ')

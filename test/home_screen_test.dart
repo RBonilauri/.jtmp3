@@ -950,6 +950,33 @@ void main() {
     expect(top(), open);
   });
 
+  testWidgets('artiste pris dans le titre', (tester) async {
+    final phone = FakePhone([
+      Song(
+        id: '1',
+        title: 'Nora Velin - Granit',
+        artist: '',
+        uri: '1',
+        fileName: '1.mp3',
+        addedAt: DateTime(2026),
+        duration: const Duration(minutes: 3),
+      ),
+    ]);
+    await pump(tester, source: phone);
+    await tester.longPress(find.text('Nora Velin - Granit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Modifier'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Depuis le titre'));
+    await tester.pumpAndSettle();
+    // Plus de tiret : le bouton a fini son travail.
+    expect(find.text('Depuis le titre'), findsNothing);
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(phone.seen.single.title, 'Granit');
+    expect(phone.seen.single.artist, 'Nora Velin');
+  });
+
   testWidgets('featurings, duos et sous-styles', (tester) async {
     Song song(String id, String title, String artist, String genre) => Song(
       id: id,

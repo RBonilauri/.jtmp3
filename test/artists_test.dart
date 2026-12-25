@@ -44,6 +44,21 @@ void main() {
       'Zoé',
     ]);
     expect(guestsOf(song('Granit', 'Nora')), isEmpty);
+    // Le titre après le tiret n'est pas perdu.
+    expect(guestPart('Nora feat. Ali - Granit'), 'Ali');
+    expect(withoutGuests('Nora feat. Ali - Granit'), 'Nora - Granit');
+    expect(withoutGuests('Granit ft. Ali (Live)'), 'Granit (Live)');
+    expect(withoutGuests('Granit (feat. Ali - Zoé)'), 'Granit');
+  });
+
+  test('artiste pris avant le tiret', () {
+    expect(cutArtist('Amy Macdonald - This is the life lyrics'), (
+      artist: 'Amy Macdonald',
+      title: 'This is the life lyrics',
+    ));
+    expect(cutArtist('Jay-Z - 99 Problems')?.artist, 'Jay-Z');
+    expect(cutArtist('Vingt-deux'), isNull);
+    expect(cutArtist('- Granit'), isNull);
   });
 
   test('titre recomposé', () {
