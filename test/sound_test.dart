@@ -211,15 +211,15 @@ void main() {
     playback.position.value = const Duration(seconds: 52);
     await playback.jumpTo(playback.queue[1]);
     listen(1);
-    await settle();
+    await log.read();
+    File(
+      '${dir.path}/ecoutes.jsonl',
+    ).writeAsStringSync('\n{"at":12', mode: FileMode.append);
     await playback.jumpTo(playback.queue[2]);
     listen(10);
     await settle();
     await playback.toggle();
-    File(
-      '${dir.path}/ecoutes.jsonl',
-    ).writeAsStringSync('{"at":12', mode: FileMode.append);
-    final found = await ListeningLog(FakeNatif(dir: dir.path)).read();
+    final found = await log.read();
     // « b » n'a duré qu'une seconde.
     expect(found.map((l) => l.id), ['a', 'c']);
     expect(found.first.listened, const Duration(seconds: 52));
