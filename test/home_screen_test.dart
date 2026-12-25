@@ -11,6 +11,7 @@ import 'package:jtmp3/core/app_release.dart';
 import 'package:jtmp3/core/library_index.dart';
 import 'package:jtmp3/core/play_order.dart';
 import 'package:jtmp3/core/song.dart';
+import 'package:jtmp3/data/cleaner.dart';
 import 'package:jtmp3/data/cover_store.dart';
 import 'package:jtmp3/data/home_widget.dart';
 import 'package:jtmp3/data/library_controller.dart';
@@ -32,6 +33,7 @@ import 'package:jtmp3/ui/sound_sheet.dart';
 import 'package:jtmp3/ui/flower.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'cleaner_test.dart' show FakeSearch;
 import 'support_natif.dart';
 import 'support_sound.dart';
 import 'support_tags.dart';
@@ -221,6 +223,7 @@ Future<FakePlayback> pump(
   final library = LibraryController(phone, prefs);
   final playlists = PlaylistController(prefs, library);
   final effects = SoundEffects(prefs, playback, FakeTools());
+  final editor = TagEditor(phone, library, playlists, playback, prefs);
   await tester.pumpWidget(
     RepaintBoundary(
       key: const Key('shot'),
@@ -228,7 +231,15 @@ Future<FakePlayback> pump(
         services: Services(
           library: library,
           playlists: playlists,
-          editor: TagEditor(phone, library, playlists, playback, prefs),
+          editor: editor,
+          cleaner: Cleaner(
+            prefs,
+            library,
+            editor,
+            FakeCovers(),
+            FakeSearch(),
+            FakeNatif(),
+          ),
           playback: playback,
           covers: FakeCovers(),
           trash: Trash(phone, phone, library, playback),
@@ -1132,6 +1143,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.bedtime_outlined), findsNothing);
     expect(playback.playing, isTrue);
+  });
+
+  testWidgets('grand nettoyage : avant, après, corriger', (tester) async {
+    final phone = FakePhone([
+      Song(
+        id: '1',
+        title: 'Les Quais - Aube (Official Video)',
+        artist: 'Les Quais',
+        uri: 'content://1',
+        fileName: 'telecharge.mp3',
+        addedAt: DateTime(2026),
+        duration: const Duration(minutes: 3),
+      ),
+      Song(
+        id: '2',
+        title: 'Machin - Truc',
+        artist: '',
+        uri: 'content://2',
+        fileName: 'Machin - Truc.mp3',
+        addedAt: DateTime(2026),
+        duration: const Duration(minutes: 4),
+      ),
+    ]);
+    await pump(tester, source: phone);
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Nettoyer ma musique'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nettoyer ma musique'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sûrs (1)'), findsOneWidget);
+    expect(find.text('À vérifier (1)'), findsOneWidget);
+    await tester.tap(find.text('Corriger 1 morceau'));
+    await tester.pumpAndSettle();
+    expect(phone.seen.first.title, 'Aube');
+    expect(phone.seen.first.fileName, 'Les Quais - Aube.mp3');
+
+    await tester.tap(find.text('À vérifier (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aucun morceau coché'), findsOneWidget);
+    await tester.tap(find.byTooltip('Corriger ce morceau'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Inverser titre et artiste'));
+    await tester.pumpAndSettle();
+    // Confirmé à la main : il passe dans les cas sûrs.
+    expect(find.text('Sûrs (1)'), findsOneWidget);
+    await tester.tap(find.text('Doublons (0)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aucun doublon trouvé.'), findsOneWidget);
   });
 
   testWidgets('ajout du widget, ou marche à suivre', (tester) async {

@@ -16,6 +16,9 @@ abstract class CoverStore extends ChangeNotifier {
   void choose(Iterable<Song> songs, String? path);
   bool hasChosen(Song song);
 
+  /// Un fichier a changé de nom : son image choisie le suit.
+  void moved(String from, String to) {}
+
   /// Fichier image de la pochette, `null` si le MP3 n'en a pas.
   Future<String?> path(Song song, {required bool large});
 }
@@ -36,6 +39,14 @@ class AndroidCoverStore extends CoverStore {
 
   @override
   bool hasChosen(Song song) => _chosen.containsKey(song.fileName);
+
+  @override
+  void moved(String from, String to) {
+    final path = _chosen.remove(from);
+    if (path == null) return;
+    _chosen[to] = path;
+    _prefs.setString(_key, jsonEncode(_chosen)).ignore();
+  }
 
   @override
   void choose(Iterable<Song> songs, String? path) {

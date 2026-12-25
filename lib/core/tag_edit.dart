@@ -25,7 +25,7 @@ class TagEdit {
   final String? albumArtist;
 
   bool get isEmpty =>
-      [title, artist, album, genre, year].every((v) => v == null);
+      [title, artist, album, genre, year, albumArtist].every((v) => v == null);
 }
 
 /// Début d'un MP3, lu avant modification.

@@ -86,6 +86,21 @@ class FakePhone implements TagFiles, MusicSource {
   }
 
   @override
+  Future<String> rename(String id, String name) async {
+    if (stuck.contains(id)) throw Exception('nom refusé');
+    var given = name;
+    while (seen.any((s) => s.id != id && s.fileName == given)) {
+      given = given.replaceFirst('.mp3', ' (1).mp3');
+    }
+    names[id] = given;
+    return given;
+  }
+
+  /// Noms donnés, vus après [rescan] ; fichiers impossibles à renommer.
+  final names = <String, String>{};
+  final stuck = <String>{};
+
+  @override
   Future<void> rescan(List<String> ids) async {
     seen = [
       for (final s in seen)
@@ -109,7 +124,7 @@ class FakePhone implements TagFiles, MusicSource {
       addedAt: s.addedAt,
       duration: s.duration,
       modified: s.modified + 1,
-      fileName: s.fileName,
+      fileName: names[s.id] ?? s.fileName,
     );
   }
 

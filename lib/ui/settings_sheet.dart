@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/theme_setting.dart';
 import '../data/update_controller.dart';
+import 'clean_screen.dart';
 import 'history_screen.dart';
 import 'services.dart';
 import 'song_actions.dart';
@@ -177,6 +178,18 @@ class _FileOptionsState extends State<_FileOptions> {
   @override
   Widget build(BuildContext context) => Column(
     children: [
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Nettoyer ma musique'),
+        subtitle: const Text('Titres, artistes, albums et doublons'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () {
+          final navigator = Navigator.of(context)..pop();
+          navigator.push(
+            MaterialPageRoute<void>(builder: (_) => const CleanScreen()),
+          );
+        },
+      ),
       ListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text('Modifications faites'),

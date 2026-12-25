@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/tag_editor.dart';
+import 'screen.dart';
 import 'services.dart';
 import 'song_actions.dart';
 
@@ -44,7 +45,10 @@ Future<bool> runEdit(
         ),
   );
   navigator.push(dialog).ignore();
+  // Écran éteint, Android pourrait couper une longue écriture.
+  keepScreenOn(on: true);
   final outcome = await edit();
+  keepScreenOn(on: false);
   if (dialog.isActive) navigator.removeRoute(dialog);
 
   if (outcome.refused) {

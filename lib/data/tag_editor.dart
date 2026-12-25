@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/song.dart';
 import '../core/tag_edit.dart';
+import '../core/title_cleaner.dart';
+import 'cover_store.dart';
 import 'library_controller.dart';
 import 'playback.dart';
 import 'playlist_controller.dart';
@@ -13,12 +16,13 @@ import 'tag_files.dart';
 
 /// Un fichier modifié, avec de quoi le remettre comme avant.
 class EditedFile {
-  const EditedFile(this.id, this.name, this.backup);
+  const EditedFile(this.id, this.name, this.backup, {this.renamed});
 
   factory EditedFile.fromJson(Map<String, dynamic> j) => EditedFile(
     j['id'] as String,
     j['name'] as String,
     TagBackup.fromJson(j['backup'] as Map<String, dynamic>),
+    renamed: j['renamed'] as String?,
   );
 
   final String id;
@@ -27,10 +31,19 @@ class EditedFile {
   final String name;
   final TagBackup backup;
 
+  /// Nouveau nom du fichier, s'il a été renommé.
+  final String? renamed;
+
+  bool matches(String? fileName) =>
+      fileName != null &&
+      (fileName == name ||
+          (renamed != null && sameFileName(fileName, renamed!)));
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
     'backup': backup.toJson(),
+    if (renamed != null) 'renamed': renamed,
   };
 }
 
@@ -78,8 +91,9 @@ class TagEditor extends ChangeNotifier {
     this._library,
     this._playlists,
     this._playback,
-    this._prefs,
-  ) {
+    this._prefs, {
+    CoverStore? covers,
+  }) : _covers = covers {
     _history = _read();
   }
 
@@ -91,6 +105,7 @@ class TagEditor extends ChangeNotifier {
   final PlaylistController _playlists;
   final Playback _playback;
   final SharedPreferences _prefs;
+  final CoverStore? _covers;
   late List<EditBatch> _history;
   bool _busy = false;
 
@@ -104,6 +119,7 @@ class TagEditor extends ChangeNotifier {
     List<Song> songs,
     TagEdit Function(Song song) editOf, {
     required String label,
+    String? Function(Song song)? renameTo,
   }) async {
     final done = <EditedFile>[];
     final date = DateTime.now();
@@ -116,20 +132,42 @@ class TagEditor extends ChangeNotifier {
       ]);
     }
 
+    final byId = {for (final s in songs) s.id: s};
+    // Un gros nettoyage enregistrerait sinon l'historique cent fois.
+    final every = max(10, songs.length ~/ 40);
     final outcome = await _run([for (final s in songs) (s.id, s.title)], (
       id,
     ) async {
-      final song = songs.firstWhere((s) => s.id == id);
+      final song = byId[id]!;
       final before = await files.read(id);
-      final change = applyEdit(before, editOf(song));
+      final edit = editOf(song);
+      final change = applyEdit(before, edit);
+      final name = renameTo?.call(song);
       // Noté avant d'écrire : annulable même si l'app est fermée au milieu.
-      done.add(EditedFile(id, song.fileName, change.backup));
-      if (done.length % 10 == 1) save();
+      done.add(EditedFile(id, song.fileName, change.backup, renamed: name));
+      if (done.length % every == 1) save();
       try {
-        await files.write(id, change.tag, before.tag.length);
+        if (!edit.isEmpty) {
+          await files.write(id, change.tag, before.tag.length);
+        }
       } catch (_) {
         done.removeLast();
         rethrow;
+      }
+      if (name == null) return;
+      try {
+        final given = await files.rename(id, name);
+        _covers?.moved(song.fileName, given);
+        done.last = EditedFile(
+          id,
+          song.fileName,
+          change.backup,
+          renamed: given,
+        );
+      } catch (e) {
+        // Les infos sont bonnes : seul le nom du fichier reste l'ancien.
+        debugPrint('Renommer ${song.fileName} : $e');
+        done.last = EditedFile(id, song.fileName, change.backup);
       }
     });
     // Rien n'a réussi : ne pas laisser une ligne vide dans l'historique.
@@ -150,15 +188,22 @@ class TagEditor extends ChangeNotifier {
     final outcome = await _run(
       [
         for (final f in batch.files)
-          if (current[f.id]?.fileName == f.name) (f.id, current[f.id]!.title),
+          if (f.matches(current[f.id]?.fileName)) (f.id, current[f.id]!.title),
       ],
       (id) async {
-        final before = await files.read(id);
-        await files.write(
-          id,
-          applyBackup(before, byId[id]!.backup),
-          before.tag.length,
-        );
+        final file = byId[id]!;
+        final now = current[id]!.fileName;
+        if (file.backup.ids.isNotEmpty) {
+          final before = await files.read(id);
+          await files.write(
+            id,
+            applyBackup(before, file.backup),
+            before.tag.length,
+          );
+        }
+        if (now != file.name) {
+          _covers?.moved(now, await files.rename(id, file.name));
+        }
         restored.add(id);
       },
     );
@@ -166,7 +211,7 @@ class TagEditor extends ChangeNotifier {
     // Les fichiers non remis restent annulables, sauf s'ils ont disparu.
     final left = [
       for (final f in batch.files)
-        if (!restored.contains(f.id) && current[f.id]?.fileName == f.name) f,
+        if (!restored.contains(f.id) && f.matches(current[f.id]?.fileName)) f,
     ];
     _save([
       if (left.isNotEmpty) EditBatch(batch.date, batch.label, left),

@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/audio_playback.dart';
+import 'data/cleaner.dart';
 import 'data/cover_store.dart';
 import 'data/github_update_source.dart';
 import 'data/home_widget.dart';
 import 'data/last_session.dart';
 import 'data/library_controller.dart';
 import 'data/listening.dart';
+import 'data/music_search.dart';
 import 'data/music_source.dart';
 import 'data/natif.dart';
 import 'data/playlist_controller.dart';
@@ -43,6 +45,14 @@ Future<void> main() async {
   final playlists = PlaylistController(prefs, library);
   final playback = AudioPlayback(handler, covers);
   final natif = AndroidNatif();
+  final editor = TagEditor(
+    files,
+    library,
+    playlists,
+    playback,
+    prefs,
+    covers: covers,
+  );
   final effects = SoundEffects(prefs, playback, natif);
   final widget = HomeWidget(natif, playback, covers);
   // La liste d'abord : un bouton du widget peut attendre de la relancer.
@@ -53,7 +63,8 @@ Future<void> main() async {
         library: library,
         playlists: playlists,
         playback: playback,
-        editor: TagEditor(files, library, playlists, playback, prefs),
+        editor: editor,
+        cleaner: Cleaner(prefs, library, editor, covers, MusicBrainz(), natif),
         covers: covers,
         trash: Trash(source, files, library, playback),
         widget: widget,

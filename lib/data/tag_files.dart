@@ -17,6 +17,9 @@ abstract interface class TagFiles {
   /// Remplace l'étiquette de [oldLength] octets par [tag].
   Future<void> write(String id, Uint8List tag, int oldLength);
 
+  /// Change le nom du fichier et renvoie celui qu'Android a donné.
+  Future<String> rename(String id, String name);
+
   /// Fait relire les fichiers par la médiathèque Android.
   Future<void> rescan(List<String> ids);
 
@@ -68,6 +71,13 @@ class AndroidTagFiles implements TagFiles {
         'tag': tag,
         'oldLength': oldLength,
       });
+
+  @override
+  Future<String> rename(String id, String name) async =>
+      (await _channel.invokeMethod<String>('rename', {
+        'id': id,
+        'name': name,
+      }))!;
 
   @override
   Future<void> rescan(List<String> ids) =>

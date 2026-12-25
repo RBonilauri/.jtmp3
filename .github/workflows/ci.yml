@@ -19,6 +19,11 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      # Dépend d'un service extérieur : ne bloque jamais la livraison.
+      - name: Essayer la recherche de titres
+        if: github.ref != 'refs/heads/main'
+        continue-on-error: true
+        run: dart run tool/search_check.dart
       - name: Vérifier l'analyse du son
         run: |
           javac -d sound packages/jtmp3_natif/android/src/main/java/fr/pickles/jtmp3/natif/{SoundAnalyzer,LoudnessMeter}.java tool/SoundCheck.java

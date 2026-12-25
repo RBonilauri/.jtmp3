@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/cleaner.dart';
 import '../data/cover_store.dart';
 import '../data/home_widget.dart';
 import '../data/library_controller.dart';
@@ -23,6 +24,7 @@ class Services {
     required this.playback,
     required this.covers,
     required this.editor,
+    required this.cleaner,
     required this.trash,
     required this.widget,
     required this.listening,
@@ -39,6 +41,7 @@ class Services {
   final Playback playback;
   final CoverStore covers;
   final TagEditor editor;
+  final Cleaner cleaner;
   final Trash trash;
   final HomeWidget widget;
   final Listening listening;

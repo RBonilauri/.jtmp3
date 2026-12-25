@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.ContentResolver;
 import android.content.ContentUris;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.database.Cursor;
@@ -78,6 +79,9 @@ final class TagFiles {
                     write(call.argument("id"), call.argument("tag"), call.argument("oldLength"));
                     return null;
                 });
+                break;
+            case "rename":
+                run(result, () -> rename(call.argument("id"), call.argument("name")));
                 break;
             case "rescan":
                 run(result, () -> {
@@ -311,6 +315,20 @@ final class TagFiles {
             }
         }
         return ids;
+    }
+
+    private String rename(String id, String name) throws IOException {
+        ContentResolver resolver = activity.getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        if (resolver.update(uri(id), values, null, null) == 0) {
+            throw new IOException("fichier introuvable");
+        }
+        // Android ajoute « (1) » si le nom est déjà pris.
+        try (Cursor c = resolver.query(uri(id),
+                new String[] {MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
+            return c != null && c.moveToFirst() ? c.getString(0) : name;
+        }
     }
 
     private void rescan(List<String> ids) throws InterruptedException {

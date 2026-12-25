@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/song.dart';
 import 'cover.dart';
 import 'flower.dart';
+import 'screen.dart';
 import 'services.dart';
 
 /// Pochette de la page de lecture, ou visualizer à sa place.
@@ -89,24 +90,19 @@ class _FullScreen extends StatefulWidget {
 }
 
 class _FullScreenState extends State<_FullScreen> {
-  static const _channel = MethodChannel('fr.pickles.jtmp3/library');
-
   @override
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    _keepAwake(true);
+    keepScreenOn(on: true);
   }
 
   @override
   void dispose() {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    _keepAwake(false);
+    keepScreenOn(on: false);
     super.dispose();
   }
-
-  void _keepAwake(bool on) =>
-      _channel.invokeMethod<void>('keepAwake', on).ignore();
 
   @override
   Widget build(BuildContext context) => Semantics(
