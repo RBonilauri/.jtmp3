@@ -1121,13 +1121,16 @@ void main() {
     await tester.tap(find.text('Minuterie de sommeil'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('30 min'));
+    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('30 min'), findsWidgets);
     await tester.pump(const Duration(minutes: 1));
     await tester.tap(find.byType(SleepChip));
+    await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('Arrêter la minuterie'));
     await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.bedtime_outlined), findsNothing);
     expect(playback.playing, isTrue);
   });
 
