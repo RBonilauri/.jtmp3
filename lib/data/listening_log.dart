@@ -85,7 +85,9 @@ class ListeningLog {
         try {
           final file = await _open;
           await file?.writeAsString(
-            '${jsonEncode(listen.toJson())}\n',
+            // Le retour à la ligne d'abord : une ligne coupée par une
+            // fermeture n'abîme pas la suivante.
+            '\n${jsonEncode(listen.toJson())}',
             mode: FileMode.append,
           );
         } catch (e) {

@@ -578,7 +578,7 @@ void main() {
     await tester.tap(find.text('Lire'));
     await tester.pumpAndSettle();
     expect(playback.queue.every((q) => q.song.album == 'Phares'), isTrue);
-    await tester.pageBack();
+    await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
     expect(find.text('Album'), findsOneWidget);
   });
