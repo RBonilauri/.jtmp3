@@ -107,7 +107,7 @@ FoundSong? bestMatch(
     bestScore = score.toDouble();
     best = FoundSong(
       title: _withGuests(name, title, credits),
-      artist: _mainCredit(credits),
+      artist: _artistFor(credits, wantedArtist, title),
       sure: wantedArtist.isNotEmpty && (gap == null || gap <= 30),
       album: release?.title ?? '',
       year: release?.year ?? '',
@@ -135,6 +135,22 @@ String _mainCredit(List<Map<String, dynamic>> credits) {
     out.write(join);
   }
   return '$out'.trim();
+}
+
+/// Un invité déjà cité dans le titre n'est pas répété dans l'artiste.
+String _artistFor(
+  List<Map<String, dynamic>> credits,
+  String wanted,
+  String title,
+) {
+  final alone =
+      credits
+          .map((c) => '${c['name'] ?? ''}')
+          .where((name) => nameKey(name) == wanted)
+          .firstOrNull;
+  return alone != null && withoutGuests(title) != title
+      ? alone
+      : _mainCredit(credits);
 }
 
 /// Garde les invités du titre d'origine, ou prend ceux du résultat.

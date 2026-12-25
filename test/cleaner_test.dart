@@ -130,6 +130,13 @@ void main() {
         (guest!.title, guest.artist),
         ('Granit (feat. Ali)', 'Nora Velin'),
       );
+      final listed = match([
+        recording('Granit', [('Nora Velin', ' & '), ('Ali', '')]),
+      ], title: 'Granit (feat. Ali)');
+      expect(
+        (listed!.title, listed.artist),
+        ('Granit (feat. Ali)', 'Nora Velin'),
+      );
       final swapped = match(
         [
           recording('Granit', [('Nora Velin', '')]),
