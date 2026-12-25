@@ -1,12 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/song.dart';
 import 'cover.dart';
-import 'flower.dart';
 import 'screen.dart';
+import 'scene_sheet.dart';
 import 'services.dart';
+import 'visual_art.dart';
 
 /// Pochette de la page de lecture, ou visualizer à sa place.
 ///
@@ -14,6 +17,17 @@ import 'services.dart';
 class VisualizerCover extends StatelessWidget {
   const VisualizerCover({super.key, required this.song});
   final Song song;
+
+  static Widget _button(String tooltip, IconData icon, VoidCallback onTap) =>
+      IconButton(
+        tooltip: tooltip,
+        style: IconButton.styleFrom(
+          backgroundColor: const Color(0x80000000),
+          foregroundColor: Colors.white,
+        ),
+        onPressed: onTap,
+        icon: Icon(icon),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -54,14 +68,21 @@ class VisualizerCover extends StatelessWidget {
                   alignment: Alignment.bottomRight,
                   child: Padding(
                     padding: const EdgeInsets.all(8),
-                    child: IconButton(
-                      tooltip: 'Plein écran',
-                      style: IconButton.styleFrom(
-                        backgroundColor: const Color(0x80000000),
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () => _openFullScreen(context),
-                      icon: const Icon(Icons.fullscreen),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _button(
+                          'Changer de visualizer',
+                          Icons.auto_awesome_outlined,
+                          () => showScenes(context),
+                        ),
+                        const SizedBox(width: 4),
+                        _button(
+                          'Plein écran',
+                          Icons.fullscreen,
+                          () => _openFullScreen(context),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -81,7 +102,8 @@ Future<void> _openFullScreen(BuildContext context) =>
       ),
     );
 
-/// Visualizer seul ; toucher l'écran revient à la page de lecture.
+/// Visualizer seul ; toucher l'écran revient à la page de lecture, glisser de
+/// côté en montre un autre.
 class _FullScreen extends StatefulWidget {
   const _FullScreen();
 
@@ -90,15 +112,30 @@ class _FullScreen extends StatefulWidget {
 }
 
 class _FullScreenState extends State<_FullScreen> {
+  late final _setting = Services.of(context).visualizer;
+  Timer? _named;
   @override
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     keepScreenOn(on: true);
+    _setting.scene.addListener(_name);
+  }
+
+  /// Montre le nom un instant après un changement.
+  void _name() {
+    _named?.cancel();
+    setState(() {
+      _named = Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _named = null);
+      });
+    });
   }
 
   @override
   void dispose() {
+    _named?.cancel();
+    _setting.scene.removeListener(_name);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     keepScreenOn(on: false);
     super.dispose();
@@ -111,9 +148,27 @@ class _FullScreenState extends State<_FullScreen> {
     child: GestureDetector(
       key: const Key('full-screen'),
       onTap: () => Navigator.of(context).pop(),
-      child: const ColoredBox(
+      onHorizontalDragEnd: (drag) {
+        final speed = drag.primaryVelocity ?? 0;
+        if (speed.abs() < 200) return;
+        _setting.choose(_setting.scene.value.step(speed < 0 ? 1 : -1));
+      },
+      child: ColoredBox(
         color: Colors.black,
-        child: SizedBox.expand(child: Visualizer(stopsSound: false)),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const Visualizer(stopsSound: false),
+            Align(
+              alignment: const Alignment(0, 0.85),
+              child: AnimatedOpacity(
+                opacity: _named == null ? 0 : 1,
+                duration: const Duration(milliseconds: 300),
+                child: _Caption(_setting.scene.value.label),
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -138,7 +193,8 @@ class _VisualizerState extends State<Visualizer>
   late final Ticker _ticker;
   late final AppLifecycleListener _lifecycle;
   final _frame = ValueNotifier(0);
-  Flower? _flower;
+  late final _scene = _services.visualizer.scene;
+  VisualArt? _art;
   bool _unsupported = false;
 
   @override
@@ -150,36 +206,48 @@ class _VisualizerState extends State<Visualizer>
     _playback.position.addListener(_advance);
     _sound.addListener(_onSound);
     _lifecycle = AppLifecycleListener(onResume: _advance);
+    _scene.addListener(_load);
     _load();
     _advance();
     _onPlayback();
   }
 
   Future<void> _load() async {
-    final shaders = await FlowerShaders.load();
-    if (!mounted) return;
+    final wanted = _scene.value;
+    final art = await VisualArt.load(wanted);
+    // Encore changé pendant le chargement.
+    if (!mounted || wanted != _scene.value) {
+      art?.dispose();
+      return;
+    }
+    final old = _art;
     setState(() {
-      _unsupported = shaders == null;
-      _flower = shaders == null ? null : Flower(shaders);
+      _unsupported = art == null;
+      _art = art;
     });
+    // Peut encore servir à l'image en cours.
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
     _advance();
   }
 
   @override
   void dispose() {
+    _scene.removeListener(_load);
     _playback.removeListener(_onPlayback);
     _playback.position.removeListener(_advance);
     _sound.removeListener(_onSound);
     _lifecycle.dispose();
     _ticker.dispose();
     _frame.dispose();
-    _flower?.dispose();
+    _art?.dispose();
     if (widget.stopsSound) _sound.stop();
     super.dispose();
   }
 
   void _onSound() {
-    if (_flower?.ready != true || !_playback.playing) _advance();
+    if (_art?.ready != true || !_playback.playing) _advance();
     // Montre ou enlève le message d'échec.
     setState(() {});
   }
@@ -196,15 +264,15 @@ class _VisualizerState extends State<Visualizer>
     final now = _playback.now;
     _sound.follow(song, now);
     final track = _sound.track;
-    final flower = _flower;
+    final art = _art;
     final at = now.inMicroseconds / 1e6;
-    if (flower == null ||
+    if (art == null ||
         track == null ||
-        !track.has((at * 50).floor()) && !flower.ready) {
+        !track.has((at * 50).floor()) && !art.ready) {
       return;
     }
-    final first = !flower.ready;
-    flower.advance(track, at);
+    final first = !art.ready;
+    art.advance(track, at);
     _frame.value++;
     if (first && mounted) setState(() {});
   }
@@ -217,34 +285,44 @@ class _VisualizerState extends State<Visualizer>
 
   @override
   Widget build(BuildContext context) {
-    final flower = _flower;
+    final art = _art;
     if (_unsupported || _sound.failed) {
       return Center(
-        child: Container(
-          margin: const EdgeInsets.all(12),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          decoration: BoxDecoration(
-            color: const Color(0xB3000000),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Text(
-            _unsupported
-                ? 'Ce téléphone ne peut pas afficher le visualizer'
-                : 'Pas de visualizer pour ce morceau',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.normal,
-              decoration: TextDecoration.none,
-            ),
-          ),
+        child: _Caption(
+          _unsupported
+              ? 'Ce téléphone ne peut pas afficher ce visualizer'
+              : 'Pas de visualizer pour ce morceau',
         ),
       );
     }
-    if (flower == null || !flower.ready) return const SizedBox.expand();
+    if (art == null || !art.ready) return const SizedBox.expand();
     return RepaintBoundary(
-      child: CustomPaint(painter: FlowerPainter(flower, repaint: _frame)),
+      child: CustomPaint(painter: ArtPainter(art, repaint: _frame)),
     );
   }
+}
+
+class _Caption extends StatelessWidget {
+  const _Caption(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.all(12),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+    decoration: BoxDecoration(
+      color: const Color(0xB3000000),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 14,
+        fontWeight: FontWeight.normal,
+        decoration: TextDecoration.none,
+      ),
+    ),
+  );
 }

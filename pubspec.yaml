@@ -31,3 +31,13 @@ flutter:
   shaders:
     - shaders/fleur_trace.frag
     - shaders/fleur.frag
+    - shaders/palette.frag
+    - shaders/copie.frag
+    - shaders/galaxie.frag
+    - shaders/tunnel.frag
+    - shaders/mosaique.frag
+    - shaders/vitrail.frag
+    - shaders/aurore.frag
+    - shaders/meduse.frag
+    - shaders/feux.frag
+    - shaders/route.frag

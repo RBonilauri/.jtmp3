@@ -102,7 +102,25 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
   );
 
-  Widget _page(BuildContext context) => Scaffold(
+  /// Nombre d'éléments de chaque onglet, sans « Artiste inconnu » et autres.
+  String _count(int tab) {
+    String groups(List<SongGroup> all, String one, String many) {
+      final n = all.where((g) => !g.unknown).length;
+      return n > 1 ? '$n $many' : '$n $one';
+    }
+
+    return switch (tab) {
+      1 => groups(_library.artists, 'artiste', 'artistes'),
+      2 => groups(_library.albums, 'album', 'albums'),
+      3 => groups(_library.genres, 'style', 'styles'),
+      _ => songCount(_library.visible.length),
+    };
+  }
+
+  Widget _page(BuildContext context) =>
+      DefaultTabController(length: _tabs.length, child: _scaffold(context));
+
+  Widget _scaffold(BuildContext context) => Scaffold(
     body: SafeArea(
       bottom: false,
       child: LayoutBuilder(
@@ -127,7 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           _TopBar(
                             count:
                                 _library.status == LibraryStatus.ready
-                                    ? _library.visible.length
+                                    ? _count
                                     : null,
                             onSettings:
                                 () => showSettings(
@@ -203,8 +221,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _content(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return DefaultTabController(
-      length: _tabs.length,
+    return SizedBox.expand(
       child: Column(
         children: [
           Padding(
@@ -544,8 +561,8 @@ class _Playlists extends StatelessWidget {
 class _TopBar extends StatelessWidget {
   const _TopBar({required this.count, required this.onSettings});
 
-  /// Nombre de titres affichés, `null` tant que la liste n'est pas prête.
-  final int? count;
+  /// Ce que montre l'onglet numéro n, `null` tant que rien n'est prêt.
+  final String Function(int tab)? count;
   final VoidCallback onSettings;
 
   @override
@@ -570,9 +587,13 @@ class _TopBar extends StatelessWidget {
                   ),
                 ),
                 if (count case final count?)
-                  Text(
-                    songCount(count),
-                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  AnimatedBuilder(
+                    animation: DefaultTabController.of(context),
+                    builder:
+                        (context, _) => Text(
+                          count(DefaultTabController.of(context).index),
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
                   ),
               ],
             ),

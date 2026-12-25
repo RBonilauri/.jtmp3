@@ -60,6 +60,16 @@ class SoundTrack {
     return 0;
   }
 
+  /// Image du dernier coup, 0 s'il date de plus d'une seconde. Sert de numéro
+  /// au hasard : le même coup donne toujours le même dessin.
+  int lastHit(Hit kind, double t) {
+    final now = (t * rate).floor();
+    for (var f = now; f > now - rate; f--) {
+      if (hit(kind, f)) return f;
+    }
+    return 0;
+  }
+
   double _smooth(int offset, double t) {
     final f = (t * rate).floor();
     final a = _byte(f, offset) / 255;

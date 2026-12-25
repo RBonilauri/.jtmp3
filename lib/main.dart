@@ -76,7 +76,7 @@ Future<void> main() async {
         effects: effects,
         sleep: SleepTimer(playback, effects),
         theme: ThemeSetting(prefs),
-        visualizer: VisualizerSetting(prefs),
+        visualizer: VisualizerSetting(prefs, playback),
         sound: SoundAnalysis(AndroidSoundSource()),
         update: UpdateController(GitHubUpdateSource()),
       ),

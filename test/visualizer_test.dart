@@ -4,8 +4,10 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jtmp3/core/song.dart';
 import 'package:jtmp3/core/sound_track.dart';
+import 'package:jtmp3/core/visual_scene.dart';
 import 'package:jtmp3/data/sound_analysis.dart';
 import 'package:jtmp3/ui/flower.dart';
+import 'package:jtmp3/ui/visual_art.dart';
 
 import 'support_sound.dart';
 
@@ -65,6 +67,31 @@ void main() {
       flower.dispose();
     }
   });
+
+  for (final scene in VisualScene.values) {
+    test('${scene.label} dessine quelque chose', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final art = await VisualArt.load(scene);
+      expect(art, isNotNull);
+      final track = SoundTrack(0)..add(0, loudFrames(500));
+      for (final t in [0.0, 3.1, 3.12, 1.0, 60.0, 5.0, 5.05]) {
+        art!.advance(track, t);
+        expect(art.ready, isTrue);
+      }
+      for (final (w, h) in const [(120, 120), (90, 200)]) {
+        final recorder = PictureRecorder();
+        art!.paint(Canvas(recorder), Size(w * 1.0, h * 1.0));
+        final image = recorder.endRecording().toImageSync(w, h);
+        final data = (await image.toByteData())!.buffer.asUint8List();
+        final lit = [
+          for (var i = 0; i < data.length; i += 4)
+            if (data[i] + data[i + 1] + data[i + 2] > 60) i,
+        ];
+        expect(lit.length, greaterThan(w * h ~/ 100), reason: '$w x $h');
+      }
+      art!.dispose();
+    });
+  }
 
   test('écoute : changement de morceau, retour en arrière, échec', () {
     final source = FakeSound();

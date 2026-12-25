@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/sound_track.dart';
+import 'visual_art.dart';
 
 /// Les deux programmes graphiques, préparés une seule fois.
 class FlowerShaders {
@@ -34,7 +35,7 @@ class FlowerShaders {
 ///
 /// Comme sur les vieux lecteurs, chaque image reprend la précédente, la
 /// déforme, puis reçoit de l'encre là où le son joue.
-class Flower {
+class Flower extends VisualArt {
   Flower(FlowerShaders shaders)
     : _warp = shaders.trace.fragmentShader(),
       _show = shaders.show.fragmentShader();
@@ -43,33 +44,16 @@ class Flower {
 
   /// Moitié du dessin couvert par la trace, plus large que l'écran.
   static const _reach = 1.6;
-  static const _step = 1 / 60;
 
   final ui.FragmentShader _warp;
   final ui.FragmentShader _show;
   ui.Image? _trace;
-  double _at = 0;
 
+  @override
   bool get ready => _trace != null;
 
-  /// Fait avancer la trace jusqu'à l'instant [now], en secondes.
-  void advance(SoundTrack track, double now) {
-    if (_trace == null) {
-      // Déjà fleurie à l'ouverture, même en pause.
-      _at = now - 40 * _step;
-    } else if (now < _at - 0.05 || now > _at + 0.5) {
-      // Saut dans le morceau : la trace continue depuis le nouvel endroit.
-      _at = now - _step;
-    }
-    // Un téléphone lent saute des étapes au lieu de prendre du retard.
-    if (_trace != null && now - _at > 4 * _step) _at = now - 4 * _step;
-    while (_at + _step <= now + 1e-6) {
-      _at += _step;
-      _draw(track, max(0, _at));
-    }
-  }
-
-  void _draw(SoundTrack track, double t) {
+  @override
+  void step(SoundTrack track, double t) {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     const side = _side * 1.0;
@@ -217,34 +201,24 @@ class Flower {
   static double zoomFor(Size size) =>
       min(1, _reach * 0.97 * size.shortestSide / size.longestSide);
 
-  /// Affiche la fleur dans [size].
+  @override
   void paint(Canvas canvas, Size size) {
     final trace = _trace;
     if (trace == null) return;
     _show
       ..setFloat(0, size.width)
       ..setFloat(1, size.height)
-      ..setFloat(2, _at)
+      ..setFloat(2, time)
       ..setFloat(3, zoomFor(size))
       ..setImageSampler(0, trace, filterQuality: FilterQuality.low);
     canvas.drawRect(Offset.zero & size, Paint()..shader = _show);
   }
 
+  @override
   void dispose() {
     _trace?.dispose();
     _trace = null;
     _warp.dispose();
     _show.dispose();
   }
-}
-
-class FlowerPainter extends CustomPainter {
-  const FlowerPainter(this.flower, {super.repaint});
-  final Flower flower;
-
-  @override
-  void paint(Canvas canvas, Size size) => flower.paint(canvas, size);
-
-  @override
-  bool shouldRepaint(FlowerPainter old) => old.flower != flower;
 }

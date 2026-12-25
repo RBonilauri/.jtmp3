@@ -32,7 +32,8 @@ import 'package:jtmp3/ui/app.dart';
 import 'package:jtmp3/ui/services.dart';
 import 'package:jtmp3/ui/song_tile.dart';
 import 'package:jtmp3/ui/sound_sheet.dart';
-import 'package:jtmp3/ui/flower.dart';
+import 'package:jtmp3/core/visual_scene.dart';
+import 'package:jtmp3/ui/visual_art.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cleaner_test.dart' show FakeSearch;
@@ -257,7 +258,7 @@ Future<FakePlayback> pump(
           effects: effects,
           sleep: SleepTimer(playback, effects),
           theme: ThemeSetting(prefs),
-          visualizer: VisualizerSetting(prefs),
+          visualizer: VisualizerSetting(prefs, playback),
           sound: SoundAnalysis(sound ?? FakeSound()),
           update: UpdateController(
             updates ?? FakeUpdates(),
@@ -1209,6 +1210,39 @@ void main() {
     expect(phone.seen.length, songs.length);
   });
 
+  testWidgets("nombre d'artistes, d'albums et de styles", (tester) async {
+    await pump(tester);
+    expect(find.text('120 titres'), findsOneWidget);
+    await tester.tap(find.text('Artistes'));
+    await tester.pumpAndSettle();
+    // Sans « Artiste inconnu » ni « Sans album ».
+    expect(find.text('3 artistes'), findsOneWidget);
+    await tester.tap(find.text('Albums'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 albums'), findsOneWidget);
+  });
+
+  testWidgets('visualizer : changement auto dans les options', (tester) async {
+    final playback = await pump(tester);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('visualizer', true);
+    final setting = VisualizerSetting(prefs, playback);
+    addTearDown(setting.dispose);
+    await playback.playFrom(songs, 0);
+    await playback.jumpTo(playback.queue[1]);
+    expect(setting.scene.value, VisualScene.fleur);
+    setting.setAuto(on: true);
+    await playback.jumpTo(playback.queue[2]);
+    expect(setting.scene.value, VisualScene.route);
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Changer à chaque morceau'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Changer à chaque morceau'));
+    await tester.pumpAndSettle();
+    expect(prefs.getBool('visualizer.auto'), isTrue);
+  });
+
   testWidgets('visualizer à la place de la pochette', (tester) async {
     final sound = FakeSound();
     final playback = await pump(tester, sound: sound);
@@ -1223,15 +1257,29 @@ void main() {
     expect(sound.started, hasLength(1));
     sound.send(0, loudFrames(500));
     // Les programmes graphiques se chargent hors du temps simulé.
-    await tester.runAsync(FlowerShaders.load);
+    await tester.runAsync(() => VisualArt.load(VisualScene.fleur));
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump(const Duration(milliseconds: 50));
     final painting = find.byWidgetPredicate(
-      (w) => w is CustomPaint && w.painter is FlowerPainter,
+      (w) => w is CustomPaint && w.painter is ArtPainter,
     );
     expect(painting, findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(VisualizerSetting(prefs).value, isTrue);
+
+    // Un autre visualizer, retenu.
+    await tester.tap(find.byTooltip('Changer de visualizer'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Route néon'));
+    await tester.runAsync(() => VisualArt.load(VisualScene.route));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(painting, findsOneWidget);
+    expect(VisualizerSetting(prefs).scene.value, VisualScene.route);
+    await tester.tapAt(const Offset(200, 40));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
 
     // Plein écran, puis retour sans perdre l'analyse.
     await tester.tap(find.byTooltip('Plein écran'));
@@ -1239,6 +1287,11 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     final full = find.byKey(const Key('full-screen'));
     expect(full, findsOneWidget);
+    await tester.fling(full, const Offset(-300, 0), 1000);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Méduse'), findsOneWidget);
+    await tester.runAsync(() => VisualArt.load(VisualScene.meduse));
+    await tester.pump(const Duration(seconds: 3));
     await tester.tap(full);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));

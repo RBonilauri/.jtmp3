@@ -4,6 +4,7 @@ import '../data/theme_setting.dart';
 import '../data/update_controller.dart';
 import 'clean_screen.dart';
 import 'history_screen.dart';
+import 'scene_sheet.dart';
 import 'services.dart';
 import 'song_actions.dart';
 import 'sound_sheet.dart';
@@ -74,6 +75,9 @@ class SettingsSheet extends StatelessWidget {
             const Text('Son', style: section),
             const SoundOptions(),
             const SizedBox(height: 28),
+            const Text('Visualizer', style: section),
+            const _VisualizerOptions(),
+            const SizedBox(height: 28),
             const Text("Écran d'accueil", style: section),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -141,6 +145,41 @@ class SettingsSheet extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _VisualizerOptions extends StatelessWidget {
+  const _VisualizerOptions();
+
+  @override
+  Widget build(BuildContext context) {
+    final setting = Services.of(context).visualizer;
+    return Column(
+      children: [
+        ValueListenableBuilder(
+          valueListenable: setting.scene,
+          builder:
+              (context, scene, _) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Visualizer choisi'),
+                subtitle: Text(scene.label),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showScenes(context),
+              ),
+        ),
+        ValueListenableBuilder(
+          valueListenable: setting.auto,
+          builder:
+              (context, auto, _) => SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Changer à chaque morceau'),
+                subtitle: const Text('Quand le visualizer est affiché'),
+                value: auto,
+                onChanged: (on) => setting.setAuto(on: on),
+              ),
+        ),
+      ],
     );
   }
 }
