@@ -100,9 +100,16 @@ class _Moments extends StatelessWidget {
           ),
           child: ExcludeSemantics(
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                for (final h in [0, 6, 12, 18, 24]) Text('$h h', style: grey),
+                // Chaque heure au début de son quart de journée.
+                for (final h in [0, 6, 12, 18])
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text('$h h', style: grey),
+                    ),
+                  ),
               ],
             ),
           ),
