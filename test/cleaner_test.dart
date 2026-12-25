@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jtmp3/core/genres.dart';
 import 'package:jtmp3/core/music_match.dart';
 import 'package:jtmp3/core/song.dart';
+import 'package:jtmp3/core/tag_edit.dart';
 import 'package:jtmp3/data/cleaner.dart';
 import 'package:jtmp3/data/library_controller.dart';
 import 'package:jtmp3/data/music_search.dart';
@@ -161,6 +163,61 @@ void main() {
       expect(match(list, artist: '', seconds: 240), isNull);
     });
 
+    test('recherche large : faute, précision en trop, autre artiste', () {
+      FoundSong? wide(String title, String artist, {int seconds = 200}) =>
+          bestMatch(
+            {
+              'recordings': [
+                recording('Granit', [('Nora Velin', '')]),
+              ],
+            },
+            title: title,
+            artist: artist,
+            duration: Duration(seconds: seconds),
+            wide: true,
+          );
+      final typo = wide('Granitt', 'Nora Vellin');
+      expect(
+        (typo!.title, typo.artist, typo.sure),
+        ('Granit', 'Nora Velin', false),
+      );
+      expect(wide('Granit (clip de été)', 'Nora Velin'), isNotNull);
+      expect(wide('Granit (Live)', 'Nora Velin'), isNull);
+      expect(wide('Granit', 'Les Quais'), isNull);
+      expect(wide('Bitume', 'Nora Velin'), isNull);
+      expect(
+        wideQuery('Granit (Remastered 2012)', 'Nora Velin feat. Ali'),
+        'recording:(Granit~1) AND artist:("Nora" Velin~1)',
+      );
+    });
+
+    test('un remaster est la même chanson, une durée différente non sûre', () {
+      final remaster = match([
+        recording(
+          'Granit',
+          [('Nora Velin', '')],
+          releases: [release('Rive gauche', '2005', 'Album')],
+        ),
+      ], title: 'Granit (Remastered)');
+      expect(remaster, isNull);
+      final longer = match([
+        recording(
+          'Granit (Remastered)',
+          [('Nora Velin', '')],
+          length: 260000,
+          releases: [release('Rive gauche', '2005', 'Album')],
+        ),
+      ], title: 'Granit (Remastered)');
+      expect((longer!.album, longer.sure), ('Rive gauche', false));
+    });
+
+    test('styles : le plus voté, le plus précis', () {
+      expect(genreFromTags([('pop rap', 5), ('rock', 2)]), 'Rap');
+      expect(genreFromTags([('seen live', 9), ('Dubstep', 1)]), 'Électro');
+      expect(genreFromTags([('dub', 1)]), 'Reggae');
+      expect(genreFromTags([('british', 4)]), '');
+    });
+
     test('recherche protégée des guillemets', () {
       expect(
         searchQuery('Dis "oui" (feat. Ali)', 'Nora'),
@@ -224,6 +281,91 @@ void main() {
       expect(editor.history, isEmpty);
     });
 
+    test('un morceau nettoyé ne revient pas, sauf si on annule', () async {
+      await start([
+        song('1', 'Nora Velin - Granit (Official Video)', file: 'x_1.mp3'),
+        song('2', 'Truc - Machin', file: 'b.mp3'),
+        song('3', 'Abri', artist: 'Nora Velin', file: 'abri.mp3'),
+      ]);
+      phone.stuck.add('3');
+      cleaner.keep([now('2')]);
+      await cleaner.apply(cleaner.proposals);
+      expect(cleaner.proposals, isEmpty);
+      expect(cleaner.cleaned, hasLength(3));
+      expect(cleaner.total, 0);
+      await cleaner.startSearch();
+      expect(search.queries, isEmpty);
+      // Toujours vrai après un redémarrage.
+      final prefs = await SharedPreferences.getInstance();
+      final again = Cleaner(
+        prefs,
+        library,
+        editor,
+        FakeCovers(),
+        search,
+        FakeNatif(),
+      );
+      expect(again.proposals, isEmpty);
+      await editor.undoLast();
+      expect(cleaner.proposals.map((p) => p.song.id), ['1']);
+      cleaner.propose(now('2'));
+      expect(cleaner.proposals, hasLength(2));
+    });
+
+    test('nettoyages faits avant la 1.8 retrouvés', () async {
+      await start([
+        song('1', 'Nora Velin - Granit', file: 'x_1.mp3'),
+        song('2', 'Truc - Machin', file: 'b.mp3'),
+      ]);
+      await editor.apply(
+        [now('1')],
+        (_) => const TagEdit(title: 'Granit - Machin'),
+        label: 'Nettoyage',
+      );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('clean.done');
+      final again = Cleaner(
+        prefs,
+        library,
+        editor,
+        FakeCovers(),
+        search,
+        FakeNatif(),
+      );
+      expect(again.proposals.map((p) => p.song.id), ['2']);
+      expect(again.cleaned.single.id, '1');
+    });
+
+    test('recherche élargie et style habituel de l’artiste', () async {
+      await start([
+        song('1', 'Granitt', artist: 'Nora Velin', file: 'a.mp3'),
+        for (final id in ['2', '3'])
+          Song(
+            id: id,
+            title: 'Titre $id',
+            artist: 'Nora Velin',
+            genre: 'Chanson',
+            uri: id,
+            addedAt: DateTime(2026),
+            duration: const Duration(minutes: 3),
+            fileName: 'Nora Velin - Titre $id.mp3',
+          ),
+      ]);
+      search.answers['Granitt~1'] = [
+        recording(
+          'Granit',
+          [('Nora Velin', '')],
+          releases: [release('Rive gauche', '2005', 'Album')],
+        ),
+      ];
+      await cleaner.startSearch();
+      final p = cleaner.proposals.single;
+      expect(
+        (p.title, p.album, p.genre, p.sure),
+        ('Granit', 'Rive gauche', 'Chanson', false),
+      );
+    });
+
     test('recherche : pause, reprise, hors ligne', () async {
       await start([
         song('1', 'Granit - Nora Velin', file: 'a.mp3'),
@@ -259,7 +401,7 @@ void main() {
         song('2', 'Truc - Machin', file: 'b.mp3'),
       ]);
       cleaner.correct(now('1'), 'Granit', 'Nora Velin');
-      cleaner.keep(now('2'));
+      cleaner.keep([now('2')]);
       final p = cleaner.proposals.single;
       expect((p.title, p.artist, p.sure), ('Granit', 'Nora Velin', true));
       cleaner.rename = false;
@@ -278,6 +420,8 @@ void main() {
         [for (final g in cleaner.duplicates) g.map((s) => s.id).join()],
         ['21'],
       );
+      cleaner.keepDoubles(cleaner.duplicates.single);
+      expect(cleaner.duplicates, isEmpty);
     });
 
     test('un vieil historique reste annulable', () {

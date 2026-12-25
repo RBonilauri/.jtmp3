@@ -5,8 +5,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/genres.dart';
+import '../core/library_index.dart';
 import '../core/music_match.dart';
 import '../core/song.dart';
+import '../core/song_group.dart';
 import '../core/tag_edit.dart';
 import '../core/title_cleaner.dart';
 import 'cover_store.dart';
@@ -25,6 +28,7 @@ class Proposal {
     this.why = '',
     this.album,
     this.year,
+    this.genre,
     this.coverId = '',
     this.fileName,
   });
@@ -40,6 +44,7 @@ class Proposal {
   /// Ajoutés seulement s'ils manquent dans le fichier.
   final String? album;
   final String? year;
+  final String? genre;
   final String coverId;
 
   /// Nouveau nom du fichier, `null` s'il est déjà bon.
@@ -49,7 +54,8 @@ class Proposal {
       title != song.title ||
       artist != song.artist ||
       album != null ||
-      year != null;
+      year != null ||
+      genre != null;
   bool get isEmpty => !changesTags && fileName == null;
 }
 
@@ -63,7 +69,8 @@ class Cleaner extends ChangeNotifier {
     this._search,
     this._natif,
   ) : _rename = _prefs.getBool(_renameKey) ?? true {
-    _kept = {...?_prefs.getStringList(_keptKey)};
+    _readDone();
+    _keptDoubles = {...?_prefs.getStringList(_doublesKey)};
     _readFound();
     _library.addListener(_onLibrary);
   }
@@ -71,6 +78,13 @@ class Cleaner extends ChangeNotifier {
   static const _renameKey = 'clean.rename';
   static const _keptKey = 'clean.kept';
   static const _foundKey = 'clean.found';
+  static const _doneKey = 'clean.done';
+  static const _doublesKey = 'clean.doubles';
+
+  /// Recherche élargie en 1.8 : ce qui n'avait rien donné est recherché.
+  static const _levelKey = 'clean.level';
+  static const _level = 2;
+  static const _label = 'Nettoyage';
 
   final SharedPreferences _prefs;
   final LibraryController _library;
@@ -81,8 +95,17 @@ class Cleaner extends ChangeNotifier {
 
   bool _rename;
 
-  /// Morceaux que l'utilisateur veut laisser tels quels.
-  late Set<String> _kept;
+  /// Morceaux nettoyés ou laissés tels quels, par numéro et par nom de
+  /// fichier. La valeur dit comment ils étaient avant : annuler un nettoyage
+  /// les fait revenir. Vide s'ils ne doivent revenir que sur demande.
+  final _done = <String, String>{};
+
+  /// Doublons à garder.
+  late Set<String> _keptDoubles;
+  Map<String, String> _genres = const {};
+
+  /// Styles de la bibliothèque, tels qu'ils y sont écrits.
+  Map<String, String> _written = const {};
 
   /// Résultats par morceau ; `null` : cherché, rien trouvé.
   final _found = <String, FoundSong?>{};
@@ -92,6 +115,7 @@ class Cleaner extends ChangeNotifier {
   List<Song>? _from;
   List<Proposal>? _proposals;
   List<List<Song>>? _duplicates;
+  List<Song>? _cleaned;
 
   /// Recherche en cours sur internet.
   bool searching = false;
@@ -100,6 +124,59 @@ class Cleaner extends ChangeNotifier {
   String? problem;
 
   static String _key(Song s) => '${s.id}/${s.duration.inMilliseconds}';
+  static String _fileKey(Song s) =>
+      'f:${s.fileName}/${s.duration.inMilliseconds}';
+  static String _state(Song s) =>
+      jsonEncode([s.title, s.artist, s.album, s.year, s.genre, s.fileName]);
+
+  bool isCleaned(Song song) {
+    final before = _done[_key(song)] ?? _done[_fileKey(song)];
+    return before != null && before != _state(song);
+  }
+
+  /// Morceaux qui ne sont plus proposés, par titre.
+  List<Song> get cleaned {
+    _prepare();
+    return _cleaned ??= sortSongs([
+      ..._library.sorted.where(isCleaned),
+    ], SortMode.title);
+  }
+
+  void _mark(Song song, String before) {
+    _done[_key(song)] = before;
+    _done[_fileKey(song)] = before;
+  }
+
+  void _saveDone() => _prefs.setString(_doneKey, jsonEncode(_done)).ignore();
+
+  void _readDone() {
+    // Avant la 1.8 : seulement les morceaux laissés tels quels.
+    for (final k in _prefs.getStringList(_keptKey) ?? const <String>[]) {
+      _done[k] = '';
+    }
+    final source = _prefs.getString(_doneKey);
+    if (source == null) return;
+    try {
+      _done
+        ..clear()
+        ..addAll((jsonDecode(source) as Map<String, dynamic>).cast());
+    } catch (e) {
+      debugPrint('Morceaux nettoyés illisibles : $e');
+    }
+  }
+
+  /// Retrouve dans l'historique les nettoyages faits avant la 1.8.
+  void _recover(List<Song> songs) {
+    if (songs.isEmpty || _prefs.containsKey(_doneKey)) return;
+    final byId = {for (final s in songs) s.id: s};
+    for (final batch in _editor.history.where((b) => b.label == _label)) {
+      for (final f in batch.files) {
+        final song = byId[f.id];
+        if (song != null && f.matches(song.fileName)) _mark(song, '');
+      }
+    }
+    _saveDone();
+  }
 
   bool get rename => _rename;
   set rename(bool value) {
@@ -108,9 +185,12 @@ class Cleaner extends ChangeNotifier {
     _refresh();
   }
 
-  int get total => _library.sorted.length;
+  /// Morceaux encore à nettoyer, et ceux déjà cherchés parmi eux.
+  int get total => _library.sorted.where((s) => !isCleaned(s)).length;
   int get searched =>
-      _library.sorted.where((s) => _found.containsKey(_key(s))).length;
+      _library.sorted
+          .where((s) => !isCleaned(s) && _found.containsKey(_key(s)))
+          .length;
 
   void _onLibrary() {
     if (identical(_from, _library.sorted)) return;
@@ -120,6 +200,7 @@ class Cleaner extends ChangeNotifier {
   void _refresh() {
     _proposals = null;
     _duplicates = null;
+    _cleaned = null;
     notifyListeners();
   }
 
@@ -129,6 +210,9 @@ class Cleaner extends ChangeNotifier {
     _from = songs;
     _names.clear();
     _known = knownArtists(songs);
+    _genres = usualGenres(songs);
+    _written = {for (final s in songs) fold(s.genre): s.genre};
+    _recover(songs);
   }
 
   CleanName _nameOf(Song song) => _names[song.id] ??= cleanName(song, _known);
@@ -137,7 +221,7 @@ class Cleaner extends ChangeNotifier {
     _prepare();
     return _proposals ??= [
       for (final s in _library.sorted)
-        if (!_kept.contains(_key(s)))
+        if (!isCleaned(s))
           if (_propose(s) case final p when !p.isEmpty) p,
     ];
   }
@@ -158,6 +242,21 @@ class Cleaner extends ChangeNotifier {
       artist = found.artist;
       sure = false;
       why = 'Artiste trouvé sur internet, à confirmer';
+    } else if (found != null) {
+      final same =
+          nameKey(withoutGuests(found.title)) ==
+              nameKey(withoutGuests(title)) &&
+          nameKey(found.artist) == nameKey(artist);
+      if (!same) {
+        title = found.title;
+        artist = found.artist;
+        sure = false;
+        why = 'Proche sur internet, à confirmer';
+      } else if ((song.album.isEmpty && found.album.isNotEmpty) ||
+          (song.year == 0 && found.year.isNotEmpty)) {
+        sure = false;
+        why = 'Même titre et même artiste, mais pas la même durée';
+      }
     }
     if (_manual[song.id] case (final t, final a)) {
       title = t;
@@ -165,7 +264,19 @@ class Cleaner extends ChangeNotifier {
       sure = true;
       why = '';
     }
-    final trusted = found != null && found.sure;
+    // Un nom écrit à la main peut contredire ce qui a été trouvé.
+    final trusted =
+        found != null &&
+        (!_manual.containsKey(song.id) ||
+            nameKey(withoutGuests(found.title)) ==
+                nameKey(withoutGuests(title)));
+    final usual = _genres[fold(mainArtist(artist))] ?? '';
+    final genre =
+        usual.isNotEmpty
+            ? usual
+            : trusted
+            ? _written[fold(found.genre)] ?? found.genre
+            : '';
     final wanted = fileNameFor(title, artist);
     return Proposal(
       song: song,
@@ -181,6 +292,7 @@ class Cleaner extends ChangeNotifier {
           trusted && song.year == 0 && found.year.isNotEmpty
               ? found.year
               : null,
+      genre: song.genre.isEmpty && genre.isNotEmpty ? genre : null,
       coverId: trusted ? found.coverId : '',
       fileName: _rename && !sameFileName(song.fileName, wanted) ? wanted : null,
     );
@@ -193,9 +305,30 @@ class Cleaner extends ChangeNotifier {
   }
 
   /// Ne plus proposer de changer ce morceau.
-  void keep(Song song) {
-    _kept.add(_key(song));
-    _prefs.setStringList(_keptKey, [..._kept]).ignore();
+  void keep(Iterable<Song> songs) {
+    for (final s in songs) {
+      _mark(s, '');
+    }
+    _saveDone();
+    _refresh();
+  }
+
+  /// Proposer de nouveau ce morceau.
+  void propose(Song song) {
+    _done
+      ..remove(_key(song))
+      ..remove(_fileKey(song));
+    _saveDone();
+    _refresh();
+  }
+
+  static String _groupKey(List<Song> group) =>
+      ([for (final s in group) _key(s)]..sort()).join(' ');
+
+  /// Ne plus montrer ces doublons.
+  void keepDoubles(List<Song> group) {
+    _keptDoubles.add(_groupKey(group));
+    _prefs.setStringList(_doublesKey, [..._keptDoubles]).ignore();
     _refresh();
   }
 
@@ -208,8 +341,10 @@ class Cleaner extends ChangeNotifier {
   List<List<Song>> _findDuplicates() {
     final same = <String, List<Song>>{};
     for (final s in _library.sorted) {
-      final p = _propose(s);
-      final key = '${nameKey(withoutGuests(p.title))}/${nameKey(p.artist)}';
+      final p = isCleaned(s) ? null : _propose(s);
+      final key =
+          '${nameKey(withoutGuests(p?.title ?? s.title))}/'
+          '${nameKey(p?.artist ?? s.artist)}';
       if (key != '/') (same[key] ??= []).add(s);
     }
     final groups = <List<Song>>[];
@@ -224,7 +359,9 @@ class Cleaner extends ChangeNotifier {
           ),
         ];
         left.removeWhere(group.contains);
-        if (group.length > 1) groups.add(group..sort(_bestFirst));
+        if (group.length > 1 && !_keptDoubles.contains(_groupKey(group))) {
+          groups.add(group..sort(_bestFirst));
+        }
       }
     }
     return groups;
@@ -253,7 +390,9 @@ class Cleaner extends ChangeNotifier {
     _prepare();
     // Les plus incertains d'abord.
     final left = [
-      ..._library.sorted.where((s) => !_found.containsKey(_key(s))),
+      ..._library.sorted.where(
+        (s) => !isCleaned(s) && !_found.containsKey(_key(s)),
+      ),
     ];
     final doubtful = [...left.where((s) => !_nameOf(s).sure)];
     final others = [...left.where((s) => _nameOf(s).sure)];
@@ -284,14 +423,7 @@ class Cleaner extends ChangeNotifier {
     final name = _nameOf(song);
     for (var attempt = 1; ; attempt++) {
       try {
-        _found[_key(song)] = bestMatch(
-          await _search.search(
-            searchQuery(name.title, name.artist, swap: !name.sure),
-          ),
-          title: name.title,
-          artist: name.artist,
-          duration: song.duration,
-        );
+        _found[_key(song)] = await _look(name, song.duration);
         return true;
       } catch (e) {
         debugPrint('Recherche : $e');
@@ -301,30 +433,62 @@ class Cleaner extends ChangeNotifier {
     }
   }
 
+  /// Le nom exact, puis une écriture proche, puis le titre seul si l'artiste
+  /// n'est qu'une supposition.
+  Future<FoundSong?> _look(CleanName name, Duration duration) async {
+    final (:title, :artist) = (title: name.title, artist: name.artist);
+    final exact = bestMatch(
+      await _search.search(searchQuery(title, artist, swap: !name.sure)),
+      title: title,
+      artist: artist,
+      duration: duration,
+    );
+    if (exact != null) return exact;
+    final near = bestMatch(
+      await _search.search(wideQuery(title, artist)),
+      title: title,
+      artist: artist,
+      duration: duration,
+      wide: true,
+    );
+    if (near != null || name.sure || artist.isEmpty) return near;
+    return bestMatch(
+      await _search.search(searchQuery(title, '')),
+      title: title,
+      artist: '',
+      duration: duration,
+    );
+  }
+
   void pauseSearch() {
     searching = false;
     notifyListeners();
   }
 
-  void _saveFound() =>
-      _prefs
-          .setString(
-            _foundKey,
-            jsonEncode({
-              for (final e in _found.entries) e.key: e.value?.toJson(),
-            }),
-          )
-          .ignore();
+  void _saveFound() {
+    _prefs.setInt(_levelKey, _level).ignore();
+    _prefs
+        .setString(
+          _foundKey,
+          jsonEncode({
+            for (final e in _found.entries) e.key: e.value?.toJson(),
+          }),
+        )
+        .ignore();
+  }
 
   void _readFound() {
     final source = _prefs.getString(_foundKey);
     if (source == null) return;
+    final old = (_prefs.getInt(_levelKey) ?? 1) < _level;
     try {
       for (final e in (jsonDecode(source) as Map<String, dynamic>).entries) {
-        _found[e.key] =
+        final found =
             e.value == null
                 ? null
                 : FoundSong.fromJson(e.value as Map<String, dynamic>);
+        if (old && (found == null || !found.sure)) continue;
+        _found[e.key] = found;
       }
     } catch (e) {
       debugPrint('Recherches illisibles : $e');
@@ -344,13 +508,24 @@ class Cleaner extends ChangeNotifier {
           artist: changed(song.artist, p.artist),
           album: p.album,
           year: p.year,
+          genre: p.genre,
         );
       },
       renameTo: (song) => byId[song.id]!.fileName,
-      label: 'Nettoyage',
+      label: _label,
     );
     if (outcome.done > 0) {
-      _manual.clear();
+      final now = {for (final s in _library.sorted) s.id: s};
+      for (final id in outcome.ids) {
+        _manual.remove(id);
+        final song = now[id];
+        if (song == null) continue;
+        // Rien n'a bougé (nom refusé par Android) : ne pas insister.
+        final before = _state(byId[id]!.song);
+        _mark(song, before == _state(song) ? '' : before);
+      }
+      _saveDone();
+      _refresh();
       _addCovers(chosen).ignore();
     }
     return outcome;

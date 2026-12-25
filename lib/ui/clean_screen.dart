@@ -7,7 +7,7 @@ import 'edit_run.dart';
 import 'services.dart';
 import 'song_tile.dart';
 
-enum _Tab { sure, doubt, doubles }
+enum _Tab { sure, doubt, doubles, done }
 
 /// Grand nettoyage : ce qui changerait, avant et après, puis l'écriture.
 class CleanScreen extends StatefulWidget {
@@ -60,6 +60,7 @@ class _CleanScreenState extends State<CleanScreen> {
         final sure = [...all.where((p) => p.sure)];
         final doubt = [...all.where((p) => !p.sure)];
         final doubles = _cleaner.duplicates;
+        final cleaned = _cleaner.cleaned;
         final shown = _tab == _Tab.sure ? sure : doubt;
         final chosen = [...shown.where(_checked)];
         final extra = [
@@ -100,6 +101,7 @@ class _CleanScreenState extends State<CleanScreen> {
                             (_Tab.sure, 'Sûrs', sure.length),
                             (_Tab.doubt, 'À vérifier', doubt.length),
                             (_Tab.doubles, 'Doublons', doubles.length),
+                            (_Tab.done, 'Nettoyés', cleaned.length),
                           ])
                             ChoiceChip(
                               label: Text('$label ($n)'),
@@ -120,7 +122,17 @@ class _CleanScreenState extends State<CleanScreen> {
                   ),
                 ),
               ),
-              if (_tab == _Tab.doubles)
+              if (_tab == _Tab.done)
+                cleaned.isEmpty
+                    ? const _Empty(
+                      'Les morceaux corrigés ou laissés tels quels viendront '
+                      'ici et ne seront plus proposés.',
+                    )
+                    : SliverList.builder(
+                      itemCount: cleaned.length,
+                      itemBuilder: (context, i) => _cleanedRow(cleaned[i]),
+                    )
+              else if (_tab == _Tab.doubles)
                 doubles.isEmpty
                     ? const _Empty('Aucun doublon trouvé.')
                     : SliverList.builder(
@@ -141,37 +153,61 @@ class _CleanScreenState extends State<CleanScreen> {
               const SliverToBoxAdapter(child: SizedBox(height: 16)),
             ],
           ),
-          bottomNavigationBar: Material(
-            color: scheme.surfaceContainerHigh,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-                child:
-                    _tab == _Tab.doubles
-                        ? FilledButton(
-                          onPressed:
-                              extra.isEmpty
-                                  ? null
-                                  : () => deleteSongs(context, extra),
-                          child: Text(
-                            extra.isEmpty
-                                ? 'Aucun doublon coché'
-                                : 'Mettre ${extra.length} à la corbeille',
-                          ),
-                        )
-                        : FilledButton(
-                          onPressed:
-                              chosen.isEmpty ? null : () => _apply(chosen),
-                          child: Text(switch (chosen.length) {
-                            0 => 'Aucun morceau coché',
-                            1 => 'Corriger 1 morceau',
-                            final n => 'Corriger $n morceaux',
-                          }),
-                        ),
-              ),
-            ),
-          ),
+          bottomNavigationBar:
+              _tab == _Tab.done
+                  ? null
+                  : Material(
+                    color: scheme.surfaceContainerHigh,
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+                        child:
+                            _tab == _Tab.doubles
+                                ? FilledButton(
+                                  onPressed:
+                                      extra.isEmpty
+                                          ? null
+                                          : () => deleteSongs(context, extra),
+                                  child: Text(
+                                    extra.isEmpty
+                                        ? 'Aucun doublon coché'
+                                        : 'Mettre ${extra.length} à la corbeille',
+                                  ),
+                                )
+                                : Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    FilledButton(
+                                      onPressed:
+                                          chosen.isEmpty
+                                              ? null
+                                              : () => _apply(chosen),
+                                      child: Text(switch (chosen.length) {
+                                        0 => 'Aucun morceau coché',
+                                        1 => 'Corriger 1 morceau',
+                                        final n => 'Corriger $n morceaux',
+                                      }),
+                                    ),
+                                    if (_tab == _Tab.doubt && chosen.isNotEmpty)
+                                      TextButton(
+                                        onPressed: () {
+                                          _cleaner.keep([
+                                            for (final p in chosen) p.song,
+                                          ]);
+                                          _on.clear();
+                                        },
+                                        child: const Text(
+                                          'Laisser tels quels, ne plus proposer',
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                      ),
+                    ),
+                  ),
         );
       },
     );
@@ -188,6 +224,7 @@ class _CleanScreenState extends State<CleanScreen> {
     final added = [
       if (p.album case final album?) 'Album : $album',
       if (p.year case final year?) year,
+      if (p.genre case final genre?) 'Style : $genre',
       if (p.fileName != null) 'Fichier renommé',
     ];
     return InkWell(
@@ -249,7 +286,7 @@ class _CleanScreenState extends State<CleanScreen> {
                         child: const Text('Inverser titre et artiste'),
                       ),
                     PopupMenuItem(
-                      value: () => _cleaner.keep(p.song),
+                      value: () => _cleaner.keep([p.song]),
                       child: const Text('Laisser tel quel'),
                     ),
                   ],
@@ -259,6 +296,21 @@ class _CleanScreenState extends State<CleanScreen> {
       ),
     );
   }
+
+  Widget _cleanedRow(Song song) => ListTile(
+    contentPadding: const EdgeInsets.only(left: 20, right: 8),
+    title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: Text(
+      song.artist.isEmpty ? 'Artiste inconnu' : song.artist,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+    trailing: IconButton(
+      tooltip: 'Proposer de nouveau',
+      onPressed: () => _cleaner.propose(song),
+      icon: const Icon(Icons.replay),
+    ),
+  );
 
   Widget _double(List<Song> group) {
     final scheme = Theme.of(context).colorScheme;
@@ -287,6 +339,13 @@ class _CleanScreenState extends State<CleanScreen> {
               ].join(' · '),
             ),
           ),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton(
+            onPressed: () => _cleaner.keepDoubles(group),
+            child: const Text('Tout garder'),
+          ),
+        ),
       ],
     );
   }
@@ -314,7 +373,7 @@ class _SearchCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final total = cleaner.total;
     final done = cleaner.searched;
-    final minutes = ((total - done) * 1.2 / 60).ceil();
+    final minutes = ((total - done) * 2 / 60).ceil();
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       decoration: BoxDecoration(
@@ -326,10 +385,11 @@ class _SearchCard extends StatelessWidget {
         children: [
           Text(
             done >= total
-                ? 'Recherche terminée : $total morceaux.'
+                ? 'Recherche terminée. Reste à voir ce qui est proposé.'
                 : done == 0 && !cleaner.searching
-                ? 'Internet peut vérifier les noms et trouver albums, années '
-                    'et pochettes. Environ $minutes min.'
+                ? 'Internet peut vérifier les noms et trouver albums, années, '
+                    'styles et pochettes : environ $minutes min. Cherche avant '
+                    'de corriger, un morceau nettoyé ne revient plus.'
                 : '$done morceaux cherchés sur $total. Encore $minutes min '
                     'environ.',
           ),

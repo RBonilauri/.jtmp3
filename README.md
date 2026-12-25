@@ -21,7 +21,7 @@ App Android (Flutter) qui lit les MP3 du dossier Music du téléphone : morceaux
 
 ## Grand nettoyage
 
-`lib/core/title_cleaner.dart` propose titre et artiste, `lib/core/music_match.dart` choisit la bonne réponse de MusicBrainz (une demande par seconde, voir `lib/data/music_search.dart`), et `lib/data/cleaner.dart` réunit le tout. Rien n'est écrit sans accord, et tout s'annule dans « Modifications faites », nom du fichier compris.
+`lib/core/title_cleaner.dart` propose titre et artiste, `lib/core/music_match.dart` choisit la bonne réponse de MusicBrainz (une demande par seconde, voir `lib/data/music_search.dart`), et `lib/data/cleaner.dart` réunit le tout. La recherche essaie le nom exact, puis une écriture proche (toujours « À vérifier »). Un morceau corrigé ou laissé tel quel est marqué nettoyé et n'est plus proposé, sauf si le nettoyage est annulé. Rien n'est écrit sans accord, et tout s'annule dans « Modifications faites », nom du fichier compris.
 
 ## Livrer une version
 

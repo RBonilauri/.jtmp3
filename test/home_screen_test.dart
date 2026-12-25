@@ -1300,6 +1300,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(phone.seen.first.title, 'Aube');
     expect(phone.seen.first.fileName, 'Les Quais - Aube.mp3');
+    await tester.tap(find.text('Nettoyés (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aube'), findsOneWidget);
+    expect(find.byTooltip('Proposer de nouveau'), findsOneWidget);
 
     await tester.tap(find.text('À vérifier (1)'));
     await tester.pumpAndSettle();

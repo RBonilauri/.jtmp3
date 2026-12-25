@@ -1,3 +1,7 @@
+import 'dart:math';
+
+import 'genres.dart';
+import 'song_group.dart';
 import 'title_cleaner.dart';
 
 /// Informations trouvées sur internet pour un morceau.
@@ -9,6 +13,7 @@ class FoundSong {
     this.album = '',
     this.year = '',
     this.coverId = '',
+    this.genre = '',
   });
 
   factory FoundSong.fromJson(Map<String, dynamic> j) => FoundSong(
@@ -18,12 +23,14 @@ class FoundSong {
     album: j['al'] as String,
     year: j['y'] as String,
     coverId: j['c'] as String,
+    genre: j['g'] as String? ?? '',
   );
 
   final String title;
   final String artist;
   final String album;
   final String year;
+  final String genre;
 
   /// Album dans la base de pochettes, vide si inconnu.
   final String coverId;
@@ -38,6 +45,7 @@ class FoundSong {
     'al': album,
     'y': year,
     'c': coverId,
+    'g': genre,
   };
 }
 
@@ -53,18 +61,75 @@ String searchQuery(String title, String artist, {bool swap = false}) {
   return swap ? '($direct) OR (recording:$by AND artist:$song)' : direct;
 }
 
+/// Titre réduit à l'essentiel : sans invités ni précisions, sauf la version.
+String _core(String title) =>
+    withoutGuests(title)
+        .replaceAllMapped(
+          RegExp(r'[(\[]([^()\[\]]*)[)\]]'),
+          (m) => _versionsKept(m[1]!).isEmpty ? ' ' : m[0]!,
+        )
+        .trim();
+
+/// Un remaster reste la même chanson.
+Set<String> _versionsKept(String title) =>
+    versionsOf(title)..removeAll(const {'remaster', 'remastered', 'version'});
+
+/// Recherche large : mots dans le désordre, à une faute près.
+String wideQuery(String title, String artist) {
+  String words(String text) => text
+      .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+      .where((w) => w.isNotEmpty)
+      .map((w) => w.length > 4 ? '$w~1' : '"$w"')
+      .join(' ');
+  final core = words(_core(title));
+  final song = 'recording:(${core.isEmpty ? words(title) : core})';
+  final by = words(mainArtist(artist));
+  return by.isEmpty ? song : '$song AND artist:($by)';
+}
+
+/// Ressemblance de deux noms, de 0 à 1.
+double likeness(String a, String b) {
+  final x = nameKey(a);
+  final y = nameKey(b);
+  if (x.isEmpty || y.isEmpty) return 0;
+  if (x == y) return 1;
+  final short = x.length < y.length ? x : y;
+  final long = x.length < y.length ? y : x;
+  if (short.length >= 4 &&
+      short.length * 2 >= long.length &&
+      long.startsWith(short)) {
+    return 0.85;
+  }
+  var row = List.generate(y.length + 1, (i) => i);
+  for (var i = 1; i <= x.length; i++) {
+    final next = [i];
+    for (var j = 1; j <= y.length; j++) {
+      next.add(
+        min(
+          min(next[j - 1], row[j]) + 1,
+          row[j - 1] + (x[i - 1] == y[j - 1] ? 0 : 1),
+        ),
+      );
+    }
+    row = next;
+  }
+  return 1 - row.last / long.length;
+}
+
 /// Meilleur résultat de la réponse [json], `null` si rien ne correspond.
+/// [wide] accepte une écriture proche, toujours à vérifier.
 FoundSong? bestMatch(
   Map<String, dynamic> json, {
   required String title,
   required String artist,
   required Duration duration,
+  bool wide = false,
 }) {
   final wantedTitle = nameKey(withoutGuests(title));
   final wantedArtist = nameKey(artist);
-  final versions = versionsOf(title);
+  final versions = _versionsKept(title);
   FoundSong? best;
-  var bestScore = -1.0;
+  var bestScore = double.negativeInfinity;
   for (final r
       in (json['recordings'] as List<dynamic>? ?? const [])
           .cast<Map<String, dynamic>>()) {
@@ -87,10 +152,23 @@ FoundSong? bestMatch(
         key == wantedTitle &&
         (wantedArtist.isEmpty || artists.contains(wantedArtist));
     final swapped = key == wantedArtist && artists.contains(wantedTitle);
-    if (!direct && !swapped) continue;
+    var close = 1.0;
+    if (!direct && !swapped) {
+      if (!wide) continue;
+      close = likeness(_core(name), _core(title));
+      final byLike =
+          wantedArtist.isEmpty
+              ? 1.0
+              : [
+                by,
+                for (final c in credits) '${c['name'] ?? ''}',
+              ].map((n) => likeness(n, mainArtist(artist))).reduce(max);
+      if (close < 0.8 || byLike < 0.8) continue;
+      close = min(close, byLike);
+    }
     // Un concert n'est pas la version studio.
     final kind = '${r['disambiguation'] ?? ''}';
-    if (!swapped && !_same(versionsOf('$name $kind'), versions)) continue;
+    if (!swapped && !_same(_versionsKept('$name $kind'), versions)) continue;
 
     final length = (r['length'] as num?)?.toInt() ?? 0;
     final gap =
@@ -98,20 +176,27 @@ FoundSong? bestMatch(
             ? null
             : (length - duration.inMilliseconds).abs() / 1000;
     // Sans artiste, seul le même titre à la même durée est crédible.
-    if (wantedArtist.isEmpty && (gap == null || gap > 3)) continue;
-    final close = gap != null && gap <= 15;
-    final release = close ? _bestRelease(r['releases']) : null;
+    if (wantedArtist.isEmpty && (gap == null || gap > (wide ? 5 : 3))) continue;
+    final release = _bestRelease(r['releases']);
     final score =
-        (gap == null ? 0 : 30 - gap.clamp(0, 30)) + (release == null ? 0 : 20);
+        (gap == null ? 0.0 : 30 - gap.clamp(0, 30)) +
+        (release == null ? 0 : 20) -
+        (1 - close) * 100;
     if (score <= bestScore) continue;
-    bestScore = score.toDouble();
+    bestScore = score;
     best = FoundSong(
       title: _withGuests(name, title, credits),
       artist: _artistFor(credits, wantedArtist, title),
-      sure: wantedArtist.isNotEmpty && (gap == null || gap <= 30),
+      sure: !wide && wantedArtist.isNotEmpty && (gap == null || gap <= 30),
       album: release?.title ?? '',
       year: release?.year ?? '',
       coverId: release?.group ?? '',
+      genre: genreFromTags([
+        for (final t
+            in (r['tags'] as List<dynamic>? ?? const [])
+                .whereType<Map<String, dynamic>>())
+          ('${t['name'] ?? ''}', (t['count'] as num?)?.toInt() ?? 0),
+      ]),
     );
   }
   return best;

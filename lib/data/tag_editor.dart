@@ -70,12 +70,14 @@ class EditBatch {
 
 class EditOutcome {
   const EditOutcome({
-    this.done = 0,
+    this.ids = const [],
     this.failed = const [],
     this.refused = false,
   });
 
-  final int done;
+  /// Fichiers modifiés.
+  final List<String> ids;
+  int get done => ids.length;
 
   /// Titre et raison, pour chaque fichier laissé tel quel.
   final List<(String, String)> failed;
@@ -268,10 +270,10 @@ class TagEditor extends ChangeNotifier {
         await _playlists.follow(done.toSet(), _library.load);
         _playback.updateSongs({for (final s in _library.sorted) s.id: s});
       }
-      return EditOutcome(done: done.length, failed: failed);
+      return EditOutcome(ids: done, failed: failed);
     } on PlatformException catch (e) {
       return EditOutcome(
-        done: done.length,
+        ids: done,
         failed: [...failed, ('Autorisation', _reason(e))],
       );
     } finally {

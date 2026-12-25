@@ -23,4 +23,20 @@ Future<void> main() async {
     // ignore: avoid_print
     print('$artist / $title -> ${found?.toJson()}');
   }
+  for (final (title, artist, seconds) in [
+    ('Nightcal', 'Kavinsky', 255),
+    ('Alrigth', 'Kendrik Lamar', 219),
+    ('Kashmir (Remaster)', 'Led Zepplin', 511),
+  ]) {
+    final json = await search.search(wideQuery(title, artist));
+    final found = bestMatch(
+      json,
+      title: title,
+      artist: artist,
+      duration: Duration(seconds: seconds),
+      wide: true,
+    );
+    // ignore: avoid_print
+    print('large : $artist / $title -> ${found?.toJson()}');
+  }
 }
