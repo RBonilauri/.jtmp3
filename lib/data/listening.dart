@@ -8,6 +8,7 @@ import '../core/play_order.dart';
 import '../core/playlist.dart';
 import '../core/song.dart';
 import 'library_controller.dart';
+import 'listening_log.dart';
 import 'playback.dart';
 
 /// Playlists remplies toutes seules d'après les écoutes.
@@ -35,9 +36,10 @@ class _Heard {
 /// Compte les écoutes. Un morceau compte après 30 secondes, ou à la moitié
 /// s'il est court : passer un titre ne compte pas.
 class Listening extends ChangeNotifier {
-  Listening(this._prefs, this._playback, this._library) {
+  Listening(this._prefs, this._playback, this._library, [this._log]) {
     _read();
     _playback.position.addListener(_onPosition);
+    _playback.addListener(_onPlayback);
     _library.addListener(_resolve);
     _resolve();
   }
@@ -48,6 +50,7 @@ class Listening extends ChangeNotifier {
   final SharedPreferences _prefs;
   final Playback _playback;
   final LibraryController _library;
+  final ListeningLog? _log;
 
   List<_Heard> _heard = [];
   List<Song>? _resolvedFrom;
@@ -57,6 +60,8 @@ class Listening extends ChangeNotifier {
   Duration _at = Duration.zero;
   Duration _listened = Duration.zero;
   bool _counted = false;
+  DateTime _start = DateTime(2000);
+  Duration _written = Duration.zero;
 
   List<Song> songsOf(AutoPlaylist playlist) => _songs[playlist] ?? const [];
 
@@ -69,25 +74,45 @@ class Listening extends ChangeNotifier {
     // Autre morceau, ou le même relancé depuis le début.
     if (!identical(item, _item) ||
         (_counted && at < const Duration(seconds: 2))) {
+      _write();
       _item = item;
-      _listened = Duration.zero;
+      _listened = _written = Duration.zero;
+      _start = DateTime.now();
       _counted = false;
       return;
     }
     // Un saut dans le morceau n'est pas du temps écouté.
     if (item == null ||
-        _counted ||
         step <= Duration.zero ||
         step > const Duration(seconds: 3)) {
       return;
     }
     _listened += step;
+    if (_counted) return;
     final half = _playback.duration ~/ 2;
     const enough = Duration(seconds: 30);
     if (_listened >= enough || (half > Duration.zero && _listened >= half)) {
       _counted = true;
       _count(item.song);
+      _write();
     }
+  }
+
+  /// En pause, l'app peut être fermée sans prévenir : noter tout de suite.
+  void _onPlayback() {
+    if (!_playback.playing) _write();
+  }
+
+  void _write() {
+    final song = _item?.song;
+    // Moins de trois secondes : un simple passage dans la liste.
+    if (song == null ||
+        _listened < const Duration(seconds: 3) ||
+        _listened - _written < const Duration(seconds: 1)) {
+      return;
+    }
+    _written = _listened;
+    _log?.add(Listen.of(song, _start, _listened)).ignore();
   }
 
   void _count(Song song) {
@@ -162,6 +187,7 @@ class Listening extends ChangeNotifier {
   @override
   void dispose() {
     _playback.position.removeListener(_onPosition);
+    _playback.removeListener(_onPlayback);
     _library.removeListener(_resolve);
     super.dispose();
   }

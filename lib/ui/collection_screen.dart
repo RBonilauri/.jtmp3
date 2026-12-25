@@ -153,6 +153,12 @@ class GroupScreen extends StatelessWidget {
               ),
           ],
           songs: now?.songs ?? const [],
+          above:
+              now == null || now.kind != GroupKind.artist || now.unknown
+                  ? null
+                  : _Albums(
+                    albums: albumsWith(now, library.allOf(GroupKind.album)),
+                  ),
           empty: Message(
             title: 'Plus aucun morceau ici',
             body: 'Ils ont été rangés ailleurs.',
@@ -269,6 +275,93 @@ class PlaylistScreen extends StatelessWidget {
   }
 }
 
+/// Albums d'un artiste, à faire glisser de côté.
+class _Albums extends StatelessWidget {
+  const _Albums({required this.albums});
+
+  final List<SongGroup> albums;
+
+  static const _side = 124.0;
+
+  @override
+  Widget build(BuildContext context) {
+    if (albums.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    const section = TextStyle(fontSize: 18, fontWeight: FontWeight.w700);
+    final text = MediaQuery.textScalerOf(context).scale(1);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+          child: Text(
+            albums.length > 1 ? 'Albums (${albums.length})' : 'Album',
+            style: section,
+          ),
+        ),
+        SizedBox(
+          height: _side + 10 + 58 * text,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: albums.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 4),
+            itemBuilder: (context, i) {
+              final album = albums[i];
+              final year = album.songs.map((s) => s.year).reduce(max);
+              return InkWell(
+                key: ValueKey('album-${album.id}'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => openGroup(context, album),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: SizedBox(
+                    width: _side,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Cover(song: album.songs.first, size: _side, radius: 12),
+                        const SizedBox(height: 8),
+                        Text(
+                          album.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            height: 1.3,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          [
+                            if (year > 0) '$year',
+                            songCount(album.songs.length),
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.3,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 4, 20, 4),
+          child: Text('Morceaux', style: section),
+        ),
+      ],
+    );
+  }
+}
+
 class _SongPage extends StatefulWidget {
   const _SongPage({
     required this.title,
@@ -276,6 +369,7 @@ class _SongPage extends StatefulWidget {
     required this.songs,
     this.actions = const [],
     this.empty,
+    this.above,
     this.onMove,
     this.onRemove,
   });
@@ -285,6 +379,9 @@ class _SongPage extends StatefulWidget {
   final List<Song> songs;
   final List<Widget> actions;
   final Widget? empty;
+
+  /// Entre l'en-tête et les morceaux.
+  final Widget? above;
   final void Function(int from, int to)? onMove;
   final void Function(Song song)? onRemove;
 
@@ -358,6 +455,8 @@ class _SongPageState extends State<_SongPage> {
             (context, _) => CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(child: _header(context)),
+                if (widget.above != null && !active)
+                  SliverToBoxAdapter(child: widget.above),
                 if (songs.isEmpty)
                   SliverToBoxAdapter(child: widget.empty)
                 else if (move != null)

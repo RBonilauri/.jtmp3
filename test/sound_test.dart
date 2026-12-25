@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jtmp3/core/equalizer.dart';
 import 'package:jtmp3/core/library_index.dart';
@@ -5,6 +7,7 @@ import 'package:jtmp3/core/play_order.dart';
 import 'package:jtmp3/core/song.dart';
 import 'package:jtmp3/data/library_controller.dart';
 import 'package:jtmp3/data/listening.dart';
+import 'package:jtmp3/data/listening_log.dart';
 import 'package:jtmp3/data/sleep_timer.dart';
 import 'package:jtmp3/data/sound_effects.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -183,5 +186,44 @@ void main() {
     expect(ids(AutoPlaylist.never), ['a']);
     final again = Listening(prefs, FakePlayback(), library);
     expect(again.songsOf(AutoPlaylist.most).first.id, 'court');
+  });
+
+  test("journal d'écoute : durée, passages rapides, ligne coupée", () async {
+    final dir = Directory.systemTemp.createTempSync('jtmp3');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final songs = [song('a', artist: 'Nora'), song('b'), song('c')];
+    final library = LibraryController(FakePhone(songs), prefs);
+    await library.load();
+    final playback = FakePlayback();
+    final log = ListeningLog(FakeNatif(dir: dir.path));
+    Listening(prefs, playback, library, log);
+    void listen(int to) {
+      for (var s = 0; s <= to; s++) {
+        playback.position.value = Duration(seconds: s);
+      }
+    }
+
+    await playback.playFrom(songs, 0);
+    listen(50);
+    await settle();
+    await playback.toggle();
+    await playback.toggle();
+    playback.position.value = const Duration(seconds: 52);
+    await playback.jumpTo(playback.queue[1]);
+    listen(1);
+    await settle();
+    await playback.jumpTo(playback.queue[2]);
+    listen(10);
+    await settle();
+    await playback.toggle();
+    File(
+      '${dir.path}/ecoutes.jsonl',
+    ).writeAsStringSync('{"at":12', mode: FileMode.append);
+    final found = await ListeningLog(FakeNatif(dir: dir.path)).read();
+    // « b » n'a duré qu'une seconde.
+    expect(found.map((l) => l.id), ['a', 'c']);
+    expect(found.first.listened, const Duration(seconds: 52));
+    expect(found.first.artist, 'Nora');
+    expect(found.last.listened, const Duration(seconds: 10));
   });
 }

@@ -10,6 +10,7 @@ import 'data/home_widget.dart';
 import 'data/last_session.dart';
 import 'data/library_controller.dart';
 import 'data/listening.dart';
+import 'data/listening_log.dart';
 import 'data/music_search.dart';
 import 'data/music_source.dart';
 import 'data/natif.dart';
@@ -68,7 +69,7 @@ Future<void> main() async {
         covers: covers,
         trash: Trash(source, files, library, playback),
         widget: widget,
-        listening: Listening(prefs, playback, library),
+        listening: Listening(prefs, playback, library, ListeningLog(natif)),
         effects: effects,
         sleep: SleepTimer(playback, effects),
         theme: ThemeSetting(prefs),

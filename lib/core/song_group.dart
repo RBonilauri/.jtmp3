@@ -55,6 +55,20 @@ List<SongGroup> artistsOf(List<Song> songs) => [
     ),
 ];
 
+/// Albums de [albums] où joue l'artiste, du plus récent au plus ancien.
+List<SongGroup> albumsWith(SongGroup artist, List<SongGroup> albums) {
+  final ids = {for (final s in artist.songs) s.id};
+  int year(SongGroup g) => g.songs.fold(0, (y, s) => s.year > y ? s.year : y);
+  return [
+    ...albums.where(
+      (g) => !g.unknown && g.songs.any((s) => ids.contains(s.id)),
+    ),
+  ]..sort((a, b) {
+    final byYear = year(b) - year(a);
+    return byYear != 0 ? byYear : fold(a.title).compareTo(fold(b.title));
+  });
+}
+
 List<SongGroup> genresOf(List<Song> songs) => [
   for (final MapEntry(:key, value: list)
       in _groupBy(songs, (s) => fold(s.genre)).entries)

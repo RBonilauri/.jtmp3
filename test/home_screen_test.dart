@@ -565,6 +565,24 @@ void main() {
     expect(playback.queue.every((i) => i.song.album == 'Phares'), isTrue);
   });
 
+  testWidgets("albums dans la page d'un artiste", (tester) async {
+    final playback = await pump(tester);
+    await tester.tap(find.text('Artistes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nora Velin'));
+    await tester.pumpAndSettle();
+    expect(find.text('Album'), findsOneWidget);
+    expect(find.text('Morceaux'), findsOneWidget);
+    await tester.tap(find.text('Phares'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lire'));
+    await tester.pumpAndSettle();
+    expect(playback.queue.every((q) => q.song.album == 'Phares'), isTrue);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Album'), findsOneWidget);
+  });
+
   testWidgets('créer une playlist, choisir des morceaux, supprimer', (
     tester,
   ) async {
