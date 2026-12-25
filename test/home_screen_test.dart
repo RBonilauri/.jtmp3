@@ -772,13 +772,14 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.text('Rap'));
+    await tester.tap(find.text('Pop'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
     expect(find.text('3 morceaux modifiés.'), findsOneWidget);
     expect(find.text('Nora Vélin'), findsNWidgets(3));
     Song seen(String title) => phone.seen.firstWhere((s) => s.title == title);
-    expect(seen('Aube').genre, 'Rap');
+    expect(seen('Aube').genre, 'Rap; Pop');
     // Les albums différents n'ont pas été touchés.
     expect(seen('Aube').album, 'Rive gauche');
     expect(seen('Bitume').album, 'Phares');
@@ -947,6 +948,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(top(), open);
+  });
+
+  testWidgets('style ajouté sans perdre ceux des autres', (tester) async {
+    Song song(String id, String title, String genre) => Song(
+      id: id,
+      title: title,
+      artist: 'Nora Velin',
+      genre: genre,
+      uri: id,
+      fileName: '$id.mp3',
+      addedAt: DateTime(2026),
+      duration: const Duration(minutes: 3),
+    );
+    final phone = FakePhone([
+      song('1', 'Aube', 'Rock'),
+      song('2', 'Bitume', 'Jazz'),
+    ]);
+    await pump(tester, source: phone);
+    await tester.longPress(find.text('Aube'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bitume'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Style'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rock (1)'), findsOneWidget);
+    await tester.tap(find.text('Rap'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect([for (final s in phone.seen) s.genre], ['Rock; Rap', 'Jazz; Rap']);
+    // Rangés dans chacun de leurs styles.
+    await tester.tap(find.text('Styles'));
+    await tester.pumpAndSettle();
+    for (final style in ['Rock', 'Jazz', 'Rap']) {
+      expect(find.text(style), findsOneWidget);
+    }
+    expect(find.text('2 titres'), findsWidgets);
   });
 
   testWidgets('message « modifié » : disparaît seul après 5 secondes', (

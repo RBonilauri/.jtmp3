@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../core/genres.dart';
 import '../core/library_index.dart';
 import '../core/playlist.dart';
 import '../core/song.dart';
@@ -117,8 +118,7 @@ class Stats extends ChangeNotifier {
         if (song.artist.isEmpty) return null;
         return (id: fold(song.artist), title: song.artist, subtitle: '');
       case RankKind.genre:
-        if (song.genre.isEmpty) return null;
-        return (id: fold(song.genre), title: song.genre, subtitle: '');
+        return _shelves(kind, song).firstOrNull;
       case RankKind.album:
         if (song.album.isEmpty) return null;
         final g = _albums[song.id];
@@ -130,12 +130,22 @@ class Stats extends ChangeNotifier {
     }
   }
 
-  List<Ranked> top(RankKind kind, Period period, {bool byTime = true}) => rank(
-    during(period),
-    (s) => shelfOf(kind, s),
-    byTime: byTime,
-    before: period.kind == PeriodKind.all ? const [] : during(period.previous),
-  );
+  /// Un morceau a une seule place par classement, sauf pour les styles.
+  Iterable<Shelf> _shelves(RankKind kind, Song song) =>
+      kind == RankKind.genre
+          ? stylesIn(
+            song.genre,
+          ).map((s) => (id: fold(s), title: s, subtitle: ''))
+          : [if (shelfOf(kind, song) case final shelf?) shelf];
+
+  List<Ranked> top(RankKind kind, Period period, {bool byTime = true}) =>
+      rankAll(
+        during(period),
+        (s) => _shelves(kind, s),
+        byTime: byTime,
+        before:
+            period.kind == PeriodKind.all ? const [] : during(period.previous),
+      );
 
   SongGroup? groupOf(RankKind kind, Ranked r) =>
       kind.group == null

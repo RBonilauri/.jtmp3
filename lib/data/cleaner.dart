@@ -211,7 +211,10 @@ class Cleaner extends ChangeNotifier {
     _names.clear();
     _known = knownArtists(songs);
     _genres = usualGenres(songs);
-    _written = {for (final s in songs) fold(s.genre): s.genre};
+    _written = {
+      for (final s in songs)
+        for (final style in stylesIn(s.genre)) fold(style): style,
+    };
     _recover(songs);
   }
 

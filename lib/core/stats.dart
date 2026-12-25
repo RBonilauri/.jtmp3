@@ -184,18 +184,32 @@ List<Ranked> rank(
   Shelf? Function(Song) shelfOf, {
   required bool byTime,
   Iterable<Play> before = const [],
+}) => rankAll(
+  plays,
+  (s) => [if (shelfOf(s) case final shelf?) shelf],
+  byTime: byTime,
+  before: before,
+);
+
+/// Comme [rank], pour un morceau rangé à plusieurs endroits (ses styles) :
+/// l'écoute compte en entier dans chacun.
+List<Ranked> rankAll(
+  Iterable<Play> plays,
+  Iterable<Shelf> Function(Song) shelvesOf, {
+  required bool byTime,
+  Iterable<Play> before = const [],
 }) {
   final found = <String, Ranked>{};
   final songs = <String, Map<String, int>>{};
   for (final p in plays) {
-    final shelf = shelfOf(p.song);
-    if (shelf == null) continue;
-    final r = found[shelf.id] ??= Ranked(shelf, p.song);
-    r.time += p.listened;
-    r.count++;
-    final counts = songs[shelf.id] ??= {};
-    final n = counts[p.song.id] = (counts[p.song.id] ?? 0) + 1;
-    if (n > (counts[r.song.id] ?? 0)) r.song = p.song;
+    for (final shelf in shelvesOf(p.song)) {
+      final r = found[shelf.id] ??= Ranked(shelf, p.song);
+      r.time += p.listened;
+      r.count++;
+      final counts = songs[shelf.id] ??= {};
+      final n = counts[p.song.id] = (counts[p.song.id] ?? 0) + 1;
+      if (n > (counts[r.song.id] ?? 0)) r.song = p.song;
+    }
   }
   final sorted = [...found.values]..sort((a, b) {
     final time = b.time.compareTo(a.time);
@@ -206,7 +220,7 @@ List<Ranked> rank(
   });
   if (before.isNotEmpty) {
     final places = {
-      for (final (i, r) in rank(before, shelfOf, byTime: byTime).indexed)
+      for (final (i, r) in rankAll(before, shelvesOf, byTime: byTime).indexed)
         r.id: i,
     };
     for (final (i, r) in sorted.indexed) {

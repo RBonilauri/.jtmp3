@@ -1,3 +1,4 @@
+import 'genres.dart';
 import 'library_index.dart';
 import 'song.dart';
 
@@ -69,18 +70,27 @@ List<SongGroup> albumsWith(SongGroup artist, List<SongGroup> albums) {
   });
 }
 
-List<SongGroup> genresOf(List<Song> songs) => [
-  for (final MapEntry(:key, value: list)
-      in _groupBy(songs, (s) => fold(s.genre)).entries)
-    SongGroup(
-      kind: GroupKind.genre,
-      id: key,
-      title: key.isEmpty ? 'Sans style' : list.first.genre,
-      subtitle: '',
-      songs: sortSongs(list, SortMode.title),
-      unknown: key.isEmpty,
-    ),
-];
+/// Un morceau à plusieurs styles est rangé dans chacun.
+List<SongGroup> genresOf(List<Song> songs) {
+  final groups = <String, (String, List<Song>)>{};
+  for (final s in songs) {
+    final styles = stylesIn(s.genre);
+    for (final style in styles.isEmpty ? const [''] : styles) {
+      (groups[fold(style)] ??= (style, [])).$2.add(s);
+    }
+  }
+  return [
+    for (final MapEntry(:key, value: (title, list)) in groups.entries)
+      SongGroup(
+        kind: GroupKind.genre,
+        id: key,
+        title: key.isEmpty ? 'Sans style' : title,
+        subtitle: '',
+        songs: sortSongs(list, SortMode.title),
+        unknown: key.isEmpty,
+      ),
+  ];
+}
 
 /// Artiste sans ses invités : « Nora Velin feat. Ali » donne « Nora Velin ».
 String mainArtist(String artist) =>

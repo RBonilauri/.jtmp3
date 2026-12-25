@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/edit_form.dart';
+import '../core/genres.dart';
 import '../core/song.dart';
 import '../core/song_group.dart';
 import '../core/tag_edit.dart';
@@ -44,14 +45,13 @@ class _EditScreenState extends State<EditScreen> {
   late final _oldTitle = _single ? _songs.first.title : null;
   late final _oldArtist = common(_songs, (s) => s.artist);
   late final _oldAlbum = common(_songs, (s) => s.album);
-  late final _oldGenre = common(_songs, (s) => s.genre);
   late final _oldYear = common(_songs, (s) => s.year == 0 ? '' : '${s.year}');
 
   late final _title = TextEditingController(text: _oldTitle);
   late final _artist = TextEditingController(text: _oldArtist);
   late final _album = TextEditingController(text: _oldAlbum);
   late final _year = TextEditingController(text: _oldYear);
-  late String _genre = _oldGenre ?? '';
+  late final _styles = StylePick(_songs);
 
   @override
   void dispose() {
@@ -62,6 +62,7 @@ class _EditScreenState extends State<EditScreen> {
     super.dispose();
   }
 
+  /// Tout sauf les styles, propres à chaque morceau.
   TagEdit get _edit {
     final artist = changed(_oldArtist, _artist.text);
     final album = changed(_oldAlbum, _album.text);
@@ -69,7 +70,6 @@ class _EditScreenState extends State<EditScreen> {
       title: _single ? changed(_oldTitle, _title.text) : null,
       artist: artist,
       album: album,
-      genre: changed(_oldGenre, _genre),
       year: changed(_oldYear, _year.text),
       albumArtist: albumArtistFor(
         album,
@@ -96,12 +96,16 @@ class _EditScreenState extends State<EditScreen> {
       if (edit.title case final v?) 'Titre : $v',
       if (edit.artist case final v?) 'Artiste : ${v.isEmpty ? 'effacé' : v}',
       if (edit.album case final v?) 'Album : ${v.isEmpty ? 'effacé' : v}',
-      if (edit.genre case final v?) 'Style : ${v.isEmpty ? 'effacé' : v}',
+      if (_styles.changed) _styles.label,
       if (edit.year case final v?) 'Année : ${v.isEmpty ? 'effacée' : v}',
     ].join(' · ');
     final done = await runEdit(
       context,
-      () => _services.editor.apply(_songs, (_) => edit, label: label),
+      () => _services.editor.apply(
+        [..._songs.where((s) => !edit.isEmpty || _styles.editFor(s) != null)],
+        (s) => edit.withGenre(_styles.editFor(s)),
+        label: label,
+      ),
     );
     if (done && mounted) Navigator.of(context).pop(true);
   }
@@ -158,11 +162,11 @@ class _EditScreenState extends State<EditScreen> {
             offers: library.map((s) => s.album),
           ),
           const SizedBox(height: 16),
-          _label('Style'),
+          _label('Styles'),
           StyleChoice(
             styles: stylesToOffer(library),
-            value: _genre,
-            onChanged: (v) => setState(() => _genre = v),
+            pick: _styles,
+            onChanged: () => setState(() {}),
           ),
           const SizedBox(height: 16),
           _field('Année', _year, mixed: _oldYear == null, year: true),
@@ -204,7 +208,10 @@ class _EditScreenState extends State<EditScreen> {
                 ),
                 const SizedBox(height: 10),
                 FilledButton(
-                  onPressed: problem != null || _edit.isEmpty ? null : _save,
+                  onPressed:
+                      problem != null || (_edit.isEmpty && !_styles.changed)
+                          ? null
+                          : _save,
                   child: const Text('Enregistrer'),
                 ),
               ],

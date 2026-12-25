@@ -24,6 +24,15 @@ class TagEdit {
   /// Artiste de l'album, pour garder ensemble un album à plusieurs artistes.
   final String? albumArtist;
 
+  TagEdit withGenre(String? genre) => TagEdit(
+    title: title,
+    artist: artist,
+    album: album,
+    genre: genre,
+    year: year,
+    albumArtist: albumArtist,
+  );
+
   bool get isEmpty =>
       [title, artist, album, genre, year, albumArtist].every((v) => v == null);
 }

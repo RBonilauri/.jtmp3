@@ -1,3 +1,4 @@
+import 'genres.dart';
 import 'library_index.dart';
 import 'song.dart';
 import 'song_group.dart';
@@ -29,7 +30,10 @@ Map<Song, TagEdit> editsToAdd(
     case GroupKind.artist:
       return {for (final s in added) s: TagEdit(artist: name)};
     case GroupKind.genre:
-      return {for (final s in added) s: TagEdit(genre: name)};
+      return {
+        for (final s in added)
+          s: TagEdit(genre: joinStyles([...stylesIn(s.genre), name])),
+      };
     case GroupKind.album:
       final several =
           group.subtitle == variousArtists ||

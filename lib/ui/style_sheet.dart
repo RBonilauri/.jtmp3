@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/edit_form.dart';
+import '../core/genres.dart';
 import '../core/library_index.dart';
 import '../core/song.dart';
 import '../core/tag_edit.dart';
@@ -15,59 +16,92 @@ const _basics = [
 
 /// Styles à proposer : ceux de la bibliothèque, puis les courants.
 List<String> stylesToOffer(List<Song> library) {
-  final own = suggestions(library.map((s) => s.genre), '', max: 100);
+  final own = suggestions(
+    library.expand((s) => stylesIn(s.genre)),
+    '',
+    max: 100,
+  );
   final known = {for (final g in own) fold(g)};
   return [...own, ..._basics.where((g) => !known.contains(fold(g)))];
 }
 
-/// Choix d'un style parmi les existants, ou d'un nouveau.
+/// Choix d'un ou plusieurs styles parmi les existants, ou d'un nouveau.
 class StyleChoice extends StatelessWidget {
   const StyleChoice({
     super.key,
     required this.styles,
-    required this.value,
+    required this.pick,
     required this.onChanged,
   });
 
   final List<String> styles;
-  final String value;
-  final ValueChanged<String> onChanged;
+  final StylePick pick;
+
+  /// Appelé après chaque changement de [pick].
+  final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final known = {for (final s in styles) fold(s)};
     final all = [
-      if (value.isNotEmpty && !styles.contains(value)) value,
+      ...pick.names.where((s) => !known.contains(fold(s))),
       ...styles,
     ];
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
+    final total = pick.songs.length;
+    bool partly(String s) => pick.countOf(s) > 0 && pick.countOf(s) < total;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final s in all)
-          ChoiceChip(
-            label: Text(s),
-            selected: s == value,
-            showCheckmark: false,
-            selectedColor: scheme.secondary,
-            labelStyle: TextStyle(
-              color: s == value ? scheme.onSecondary : scheme.onSurface,
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final s in all)
+              FilterChip(
+                label: Text(partly(s) ? '$s (${pick.countOf(s)})' : s),
+                selected: pick.countOf(s) == total,
+                checkmarkColor: scheme.onSecondary,
+                selectedColor: scheme.secondary,
+                labelStyle: TextStyle(
+                  color:
+                      pick.countOf(s) == total
+                          ? scheme.onSecondary
+                          : scheme.onSurface,
+                ),
+                side: BorderSide(
+                  color: partly(s) ? scheme.secondary : scheme.outlineVariant,
+                  width: partly(s) ? 2 : 1,
+                ),
+                onSelected: (_) {
+                  pick.toggle(s);
+                  onChanged();
+                },
+              ),
+            ActionChip(
+              avatar: const Icon(Icons.add),
+              label: const Text('Nouveau style'),
+              side: BorderSide(color: scheme.outlineVariant),
+              onPressed: () async {
+                final name = await showDialog<String>(
+                  context: context,
+                  builder: (_) => const _NewStyle(),
+                );
+                if (name == null) return;
+                pick.add(name);
+                onChanged();
+              },
             ),
-            side: BorderSide(color: scheme.outlineVariant),
-            onSelected: (on) => onChanged(on ? s : ''),
-          ),
-        ActionChip(
-          avatar: const Icon(Icons.add),
-          label: const Text('Nouveau style'),
-          side: BorderSide(color: scheme.outlineVariant),
-          onPressed: () async {
-            final name = await showDialog<String>(
-              context: context,
-              builder: (_) => const _NewStyle(),
-            );
-            if (name != null) onChanged(name);
-          },
+          ],
         ),
+        if (all.any(partly))
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Entre parenthèses : seulement sur certains morceaux.',
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+            ),
+          ),
       ],
     );
   }
@@ -113,12 +147,11 @@ class _NewStyleState extends State<_NewStyle> {
   );
 }
 
-/// Donne un style aux [songs]. Vrai si des fichiers ont été modifiés.
+/// Change les styles des [songs]. Vrai si des fichiers ont été modifiés.
 Future<bool> chooseStyle(BuildContext context, List<Song> songs) async {
   final services = Services.of(context);
-  final initial = common(songs, (s) => s.genre);
-  var value = initial ?? '';
-  final chosen = await showModalBottomSheet<String>(
+  final pick = StylePick(songs);
+  final save = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -135,8 +168,8 @@ Future<bool> chooseStyle(BuildContext context, List<Song> songs) async {
                     children: [
                       Text(
                         songs.length > 1
-                            ? 'Style de ${songs.length} morceaux'
-                            : 'Style de « ${songs.first.title} »',
+                            ? 'Styles de ${songs.length} morceaux'
+                            : 'Styles de « ${songs.first.title} »',
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
@@ -145,15 +178,15 @@ Future<bool> chooseStyle(BuildContext context, List<Song> songs) async {
                       const SizedBox(height: 12),
                       StyleChoice(
                         styles: stylesToOffer(services.library.sorted),
-                        value: value,
-                        onChanged: (v) => setState(() => value = v),
+                        pick: pick,
+                        onChanged: () => setState(() {}),
                       ),
                       const SizedBox(height: 20),
                       FilledButton(
                         onPressed:
-                            changed(initial, value) == null
-                                ? null
-                                : () => Navigator.of(sheet).pop(value),
+                            pick.changed
+                                ? () => Navigator.of(sheet).pop(true)
+                                : null,
                         child: const Text('Enregistrer'),
                       ),
                     ],
@@ -162,13 +195,13 @@ Future<bool> chooseStyle(BuildContext context, List<Song> songs) async {
               ),
         ),
   );
-  if (chosen == null || !context.mounted) return false;
+  if (save != true || !context.mounted) return false;
   return runEdit(
     context,
     () => services.editor.apply(
-      songs,
-      (_) => TagEdit(genre: chosen),
-      label: chosen.isEmpty ? 'Style effacé' : 'Style : $chosen',
+      [...songs.where((s) => pick.editFor(s) != null)],
+      (s) => TagEdit(genre: pick.editFor(s)),
+      label: pick.label,
     ),
   );
 }
