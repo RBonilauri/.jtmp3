@@ -494,8 +494,9 @@ class Cleaner extends ChangeNotifier {
             e.value == null
                 ? null
                 : FoundSong.fromJson(e.value as Map<String, dynamic>);
-        if (old && (found == null || !found.sure || found.album.isEmpty))
+        if (old && (found == null || !found.sure || found.album.isEmpty)) {
           continue;
+        }
         _found[e.key] = found;
       }
     } catch (e) {
