@@ -5,6 +5,7 @@ import '../core/song.dart';
 import 'edit_screen.dart';
 import 'player_controls.dart';
 import 'queue_sheet.dart';
+import 'scene_sheet.dart';
 import 'services.dart';
 import 'song_actions.dart';
 import 'sound_sheet.dart';
@@ -91,7 +92,7 @@ class PlayerScreen extends StatelessWidget {
                           icon: const Icon(Icons.playlist_add),
                         ),
                         PopupMenuButton<void Function(BuildContext)>(
-                          tooltip: 'Son et minuterie',
+                          tooltip: 'Son, visualizer et minuterie',
                           onSelected: (open) => open(context),
                           itemBuilder:
                               (_) => const [
@@ -102,6 +103,10 @@ class PlayerScreen extends StatelessWidget {
                                 PopupMenuItem(
                                   value: showEqualizer,
                                   child: Text('Égaliseur'),
+                                ),
+                                PopupMenuItem(
+                                  value: showVisualizer,
+                                  child: Text('Visualizer'),
                                 ),
                               ],
                         ),

@@ -3,8 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../core/visual_scene.dart';
 import 'services.dart';
 
-/// Choix du visualizer.
-Future<void> showScenes(BuildContext context) {
+/// Depuis la lecture : en choisir un l'affiche à la place de la pochette.
+Future<void> showVisualizer(BuildContext context) =>
+    showScenes(context, display: true);
+
+/// Choix du visualizer et changement auto.
+Future<void> showScenes(BuildContext context, {bool display = false}) {
   final setting = Services.of(context).visualizer;
   return showModalBottomSheet<void>(
     context: context,
@@ -25,6 +29,7 @@ Future<void> showScenes(BuildContext context) {
                   shrinkWrap: true,
                   padding: const EdgeInsets.only(bottom: 16),
                   children: [
+                    const AutoSceneSwitch(padding: 20),
                     for (final scene in VisualScene.values)
                       ListTile(
                         selected: scene == chosen,
@@ -35,11 +40,36 @@ Future<void> showScenes(BuildContext context) {
                         subtitle: Text(scene.text),
                         trailing:
                             scene == chosen ? const Icon(Icons.check) : null,
-                        onTap: () => setting.choose(scene),
+                        onTap: () {
+                          setting.choose(scene);
+                          if (display && !setting.value) setting.toggle();
+                        },
                       ),
                   ],
                 ),
           ),
         ),
   );
+}
+
+class AutoSceneSwitch extends StatelessWidget {
+  const AutoSceneSwitch({super.key, this.padding = 0});
+
+  final double padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final setting = Services.of(context).visualizer;
+    return ValueListenableBuilder(
+      valueListenable: setting.auto,
+      builder:
+          (context, auto, _) => SwitchListTile(
+            contentPadding: EdgeInsets.symmetric(horizontal: padding),
+            title: const Text('Changer à chaque morceau'),
+            subtitle: const Text('Quand le visualizer est affiché'),
+            value: auto,
+            onChanged: (on) => setting.setAuto(on: on),
+          ),
+    );
+  }
 }
