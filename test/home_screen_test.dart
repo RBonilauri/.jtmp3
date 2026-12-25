@@ -577,17 +577,15 @@ void main() {
   for (final scale in [1.0, 1.6]) {
     testWidgets('stats : tous les écrans, texte x$scale', (tester) async {
       await pump(tester, listens: fakeListens(songs), textScale: scale);
-      Future<void> see(String text) => tester.scrollUntilVisible(
-        find.text(text).first,
-        200,
-        scrollable:
-            find
-                .descendant(
-                  of: find.byType(ListView).last,
-                  matching: find.byType(Scrollable),
-                )
-                .first,
-      );
+      Future<void> see(String text) async {
+        for (var i = 0; i < 30 && find.text(text).evaluate().isEmpty; i++) {
+          await tester.drag(find.byType(ListView).last, const Offset(0, -200));
+          await tester.pumpAndSettle();
+        }
+        await tester.ensureVisible(find.text(text).first);
+        await tester.pumpAndSettle();
+      }
+
       Future<void> tapOn(String text) async {
         await tester.tap(find.text(text).last);
         await tester.pumpAndSettle();
