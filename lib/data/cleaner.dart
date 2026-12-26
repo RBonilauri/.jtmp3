@@ -232,7 +232,16 @@ class Cleaner extends ChangeNotifier {
 
   Proposal _propose(Song song) {
     final name = _nameOf(song);
-    final found = _found[_key(song)];
+    final locked = name.locked && !_manual.containsKey(song.id);
+    var found = _found[_key(song)];
+    // Internet peut compléter l'album, pas changer le titre ni l'artiste.
+    if (locked &&
+        found != null &&
+        (nameKey(withoutGuests(found.title)) !=
+                nameKey(withoutGuests(name.title)) ||
+            nameKey(found.artist) != nameKey(name.artist))) {
+      found = null;
+    }
     var title = name.title;
     var artist = name.artist;
     var sure = name.sure;
@@ -301,7 +310,10 @@ class Cleaner extends ChangeNotifier {
               : null,
       genre: song.genre.isEmpty && genre.isNotEmpty ? genre : null,
       coverId: trusted ? found.coverId : '',
-      fileName: _rename && !sameFileName(song.fileName, wanted) ? wanted : null,
+      fileName:
+          _rename && !locked && !sameFileName(song.fileName, wanted)
+              ? wanted
+              : null,
     );
   }
 

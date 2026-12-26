@@ -371,6 +371,21 @@ void main() {
       );
     });
 
+    test("un autre nom que l'artiste dans le titre : rien ne change", () async {
+      await start([
+        song('1', 'Kanye West - Wolves', artist: 'Wave Records'),
+        song('2', 'Nora Velin - Granit', artist: 'Nora Velin'),
+      ]);
+      final p = cleaner.proposals.single;
+      expect(
+        (p.song.id, p.title, p.artist, p.fileName),
+        ('2', 'Granit', 'Nora Velin', null),
+      );
+      // Une correction à la main reste possible, nom du fichier compris.
+      cleaner.correct(now('1'), 'Wolves', 'Kanye West');
+      expect(cleaner.proposals, hasLength(2));
+    });
+
     test('album manquant pris à la même chanson', () async {
       await start([song('1', 'Granit', artist: 'Nora Velin')]);
       search.answers['Granit~1'] = [

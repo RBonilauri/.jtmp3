@@ -6,7 +6,13 @@ import 'song_group.dart';
 
 /// Titre et artiste proposés pour un morceau.
 class CleanName {
-  const CleanName(this.title, this.artist, {required this.sure, this.why = ''});
+  const CleanName(
+    this.title,
+    this.artist, {
+    required this.sure,
+    this.why = '',
+    this.locked = false,
+  });
 
   final String title;
   final String artist;
@@ -14,6 +20,10 @@ class CleanName {
   /// Faux s'il vaut mieux que l'utilisateur vérifie, et pourquoi.
   final bool sure;
   final String why;
+
+  /// Le titre a un tiret, mais l'artiste du fichier n'est d'aucun côté :
+  /// on garde les deux tels quels, ainsi que le nom du fichier.
+  final bool locked;
 }
 
 /// Mots qui décrivent la vidéo ou le site, jamais la chanson.
@@ -222,7 +232,13 @@ CleanName cleanName(Song song, Set<String> known) {
       _garbled(song.artist, song.fileName);
   final text = _strip(broken ? file : song.title);
   final tagged = broken ? '' : _channel(song.artist);
-  CleanName result(String title, String artist, bool sure, [String why = '']) {
+  CleanName result(
+    String title,
+    String artist,
+    bool sure, [
+    String why = '',
+    bool locked = false,
+  ]) {
     final g = _guests(title, artist);
     // Un titre devenu vide : ne rien toucher.
     return g.title.isEmpty
@@ -232,6 +248,7 @@ CleanName cleanName(Song song, Set<String> known) {
           g.artist,
           sure: sure && !broken,
           why: broken ? 'Repris du nom du fichier' : why,
+          locked: locked,
         );
   }
 
@@ -268,33 +285,45 @@ CleanName cleanName(Song song, Set<String> known) {
   final first = parts.first;
   final last = parts.last;
   if (tagged.isNotEmpty) {
-    final keys = {nameKey(tagged), nameKey(mainArtist(tagged))};
-    bool same(String name) =>
-        keys.contains(nameKey(name)) ||
-        keys.contains(nameKey(mainArtist(withoutGuests(name))));
+    // « Nas - Titre » par « Nas & Lauryn Hill » : c'est le même artiste. Mais
+    // « Nas & Ali - Titre » par « Nas » reste entier, sinon Ali serait perdu.
+    final keys = {
+      nameKey(tagged),
+      nameKey(mainArtist(tagged)),
+      for (final a in tagged.split(';')) nameKey(a),
+    }..remove('');
+    bool same(String name) => keys.contains(nameKey(withoutGuests(name)));
+    // « Nas feat. Ali - Titre » : l'invité passe dans le titre.
+    String keepGuest(String title, String removed) {
+      final guest = guestPart(removed);
+      return guest == null || guestPart(title) != null
+          ? title
+          : '$title (feat. $guest)';
+    }
+
     // Le titre écrit parfois mieux le nom : « KanyeWest » et « Kanye West ».
     if (same(first)) {
       return result(
-        join(parts.skip(1)),
-        nameKey(first) == nameKey(tagged) && first.contains(' ')
+        keepGuest(join(parts.skip(1)), first),
+        nameKey(first) == nameKey(tagged) &&
+                first.contains(' ') &&
+                !tagged.contains(' ')
             ? first
             : tagged,
         true,
       );
     }
     if (same(last)) {
-      return result(join(parts.take(parts.length - 1)), tagged, true);
-    }
-    // L'étiquette contredit le titre : souvent une chaîne ou un label.
-    if (isKnown(first) && !versionsOf(last).isNotEmpty) {
       return result(
-        join(parts.skip(1)),
-        first,
-        false,
-        'Le fichier indique « $tagged »',
+        keepGuest(join(parts.take(parts.length - 1)), last),
+        tagged,
+        true,
       );
     }
-    return result(join(parts), tagged, true);
+    // « Titre - Live » n'a pas d'artiste dans le titre. Sinon, un autre nom
+    // que l'artiste du fichier : ne rien enlever.
+    final version = parts.length == 2 && versionsOf(last).isNotEmpty;
+    return result(join(parts), tagged, true, '', !version);
   }
   // « Titre - Live » sans artiste.
   if (parts.length == 2 && _words(last).every(_versions.contains)) {

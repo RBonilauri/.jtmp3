@@ -111,13 +111,35 @@ void main() {
     'Kanye West',
     artist: 'Kanye West feat. Sia',
   );
+  // Le nom avant le tiret ne part que s'il est l'artiste du fichier.
   check(
     'Kanye West - Wolves',
-    'Wolves',
-    'Kanye West',
+    'Kanye West - Wolves',
+    'Wave Records',
     artist: 'Wave Records',
-    sure: false,
   );
+  check(
+    'Kanye West - Wolves (Official Video)',
+    'Kanye West - Wolves',
+    'Wave Records',
+    artist: 'Wave Records',
+  );
+  check('KANYE WEST - Wolves', 'Wolves', 'Kanye West', artist: 'Kanye West');
+  check('Wolves - Kanye West', 'Wolves', 'Kanye West', artist: 'Kanye West');
+  check('Wolves - Live', 'Wolves (Live)', 'Kanye West', artist: 'Kanye West');
+  check('Nas - Titre', 'Titre', 'Nas & Lauryn Hill', artist: 'Nas & Lauryn Hill');
+  check('Zoé - Titre', 'Titre', 'Nas; Zoé', artist: 'Nas; Zoé');
+  check('Nas & Ali - Titre', 'Nas & Ali - Titre', 'Nas', artist: 'Nas');
+  check('Nas feat. Ali - Titre', 'Titre (feat. Ali)', 'Nas', artist: 'Nas');
+
+  test('verrouillé seulement si un autre nom est dans le titre', () {
+    bool locked(String title, String artist) =>
+        cleanName(song(title, artist: artist), known).locked;
+    expect(locked('Kanye West - Wolves', 'Wave Records'), isTrue);
+    expect(locked('Kanye West - Wolves', 'Kanye West'), isFalse);
+    expect(locked('Wolves - Live', 'Kanye West'), isFalse);
+    expect(locked('Kanye West - Wolves', ''), isFalse);
+  });
 
   test('un nettoyage ne change plus rien la deuxième fois', () {
     for (final t in [
