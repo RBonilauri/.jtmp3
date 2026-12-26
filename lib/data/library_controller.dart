@@ -72,6 +72,7 @@ class LibraryController extends ChangeNotifier {
 
   List<SongGroup> _artists = const [];
   List<SongGroup> _albums = const [];
+  Map<String, List<Song>> _mates = const {};
   List<SongGroup> _genres = const [];
   List<SongGroup> artists = const [];
   List<SongGroup> albums = const [];
@@ -110,6 +111,12 @@ class LibraryController extends ChangeNotifier {
         _all = await _source.songs();
         _artists = artistsOf(_all);
         _albums = albumsOf(_all);
+        _mates = {
+          for (final g in _albums)
+            if (!g.unknown)
+              for (final id in {for (final s in g.songs) s.albumId})
+                id: [...g.songs.take(5)],
+        };
         _genres = genresOf(_all, _styles);
         _resort();
         status = LibraryStatus.ready;
@@ -128,6 +135,10 @@ class LibraryController extends ChangeNotifier {
     GroupKind.album => _albums,
     GroupKind.genre => _genres,
   };
+
+  /// Quelques morceaux du même album, pour leur emprunter une pochette.
+  List<Song> albumMates(Song song) =>
+      song.album.isEmpty ? const [] : _mates[song.albumId] ?? const [];
 
   Future<void> askPermission() async {
     refused = !await _source.requestPermission();

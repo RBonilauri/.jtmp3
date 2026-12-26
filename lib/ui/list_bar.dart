@@ -10,6 +10,7 @@ class ListBar extends StatelessWidget {
     required this.sorts,
     required this.onSort,
     required this.onPlay,
+    required this.onShuffle,
     this.onSelect,
   });
 
@@ -19,6 +20,9 @@ class ListBar extends StatelessWidget {
 
   /// `null` si la liste est vide.
   final VoidCallback? onPlay;
+
+  /// Passe en aléatoire et lance un morceau au hasard.
+  final VoidCallback? onShuffle;
 
   /// `null` si la liste ne se sélectionne pas.
   final VoidCallback? onSelect;
@@ -31,20 +35,36 @@ class ListBar extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: onPlay,
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.onSurface,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              children: [
+                Flexible(
+                  child: TextButton.icon(
+                    onPressed: onPlay,
+                    style: TextButton.styleFrom(
+                      foregroundColor: scheme.onSurface,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    icon: Icon(
+                      Icons.play_circle,
+                      size: 28,
+                      color: scheme.primary,
+                    ),
+                    label: const Text(
+                      'Tout lire',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 ),
-                icon: Icon(Icons.play_circle, size: 28, color: scheme.primary),
-                label: const Text(
-                  'Tout lire',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                IconButton(
+                  tooltip: 'Lecture aléatoire',
+                  onPressed: onShuffle,
+                  color: scheme.primary,
+                  icon: const Icon(Icons.shuffle),
                 ),
-              ),
+              ],
             ),
           ),
           IconButton(

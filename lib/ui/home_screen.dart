@@ -418,6 +418,14 @@ class _Page<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final searching = library.query.trim().isNotEmpty;
     final sort = library.sortOf(kind);
+    final playback = Services.of(context).playback;
+    // Un duo ou un morceau à deux styles : une seule fois.
+    List<Song> all() => [
+      ...{
+        for (final item in items)
+          for (final s in songsOf(item)) s.id: s,
+      }.values,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -428,16 +436,8 @@ class _Page<T> extends StatelessWidget {
             sorts: LibraryController.sortsFor(kind),
             onSort: (mode) => library.setSort(mode, kind),
             onSelect: onSelect,
-            onPlay:
-                items.isEmpty
-                    ? null
-                    : () => Services.of(context).playback.playAll([
-                      // Un duo ou un morceau à deux styles : une seule fois.
-                      ...{
-                        for (final item in items)
-                          for (final s in songsOf(item)) s.id: s,
-                      }.values,
-                    ]),
+            onPlay: items.isEmpty ? null : () => playback.playAll(all()),
+            onShuffle: items.isEmpty ? null : () => playback.shuffleAll(all()),
           ),
         ),
         Expanded(

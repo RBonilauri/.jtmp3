@@ -19,6 +19,9 @@ abstract class CoverStore extends ChangeNotifier {
   /// Un fichier a changé de nom : son image choisie le suit.
   void moved(String from, String to) {}
 
+  /// Faux si [path] doit d'abord lire le MP3.
+  bool isReady(Song song) => true;
+
   /// Fichier image de la pochette, `null` si le MP3 n'en a pas.
   Future<String?> path(Song song, {required bool large});
 }
@@ -61,13 +64,17 @@ class AndroidCoverStore extends CoverStore {
     notifyListeners();
   }
 
+  static String _version(Song song, bool large) =>
+      '${song.id}/${song.modified}/$large';
+
+  @override
+  bool isReady(Song song) =>
+      hasChosen(song) || _paths.containsKey(_version(song, false));
+
   @override
   Future<String?> path(Song song, {required bool large}) async =>
       _chosen[song.fileName] ??
-      await (_paths['${song.id}/${song.modified}/$large'] ??= _load(
-        song,
-        large,
-      ));
+      await (_paths[_version(song, large)] ??= _load(song, large));
 
   Future<String?> _load(Song song, bool large) async {
     try {

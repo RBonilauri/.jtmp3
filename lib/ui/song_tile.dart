@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/song.dart';
+import 'alphabet_bar.dart';
+import 'cover.dart';
+import 'services.dart';
 
 String formatDuration(Duration d) {
   final seconds = (d.inSeconds % 60).toString().padLeft(2, '0');
@@ -18,6 +21,7 @@ class SongTile extends StatelessWidget {
     this.onLongPress,
     this.trailing,
     this.checked,
+    this.showAlbum = true,
   });
 
   final Song song;
@@ -31,6 +35,11 @@ class SongTile extends StatelessWidget {
   /// Case cochée ou non pendant une sélection, `null` sinon.
   final bool? checked;
 
+  /// « artiste - album » plutôt que l'artiste seul.
+  final bool showAlbum;
+
+  static const _cover = 46.0;
+
   /// Hauteur fixe d'une ligne : la barre A-Z en déduit où défiler.
   static double extentOf(BuildContext context) =>
       20 + MediaQuery.textScalerOf(context).scale(44);
@@ -38,6 +47,10 @@ class SongTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final details = [
+      if (song.by.isNotEmpty) song.by,
+      if (showAlbum && song.album.isNotEmpty) song.album,
+    ].join(' - ');
     return Semantics(
       selected: checked ?? current,
       checked: checked,
@@ -48,21 +61,51 @@ class SongTile extends StatelessWidget {
           onLongPress: onLongPress,
           child: Padding(
             padding: EdgeInsets.only(
-              left: 20,
-              right: trailing == null ? 36 : 8,
+              left: 16,
+              right:
+                  trailing != null
+                      ? 8
+                      : AlphabetBar.around(context)
+                      ? AlphabetBar.width + 4
+                      : 16,
             ),
             child: Row(
               children: [
-                if (checked case final checked?) ...[
-                  Icon(
-                    checked ? Icons.check_box : Icons.check_box_outline_blank,
-                    color: checked ? scheme.primary : scheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 14),
-                ] else if (current) ...[
-                  Icon(Icons.graphic_eq, size: 20, color: scheme.primary),
-                  const SizedBox(width: 12),
-                ],
+                SizedBox.square(
+                  dimension: _cover,
+                  child: switch (checked) {
+                    // La case prend la place de la pochette : le texte ne
+                    // bouge pas.
+                    final checked? => Icon(
+                      checked ? Icons.check_box : Icons.check_box_outline_blank,
+                      color: checked ? scheme.primary : scheme.onSurfaceVariant,
+                    ),
+                    null => Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Cover(
+                          song: song,
+                          others: Services.of(context).library.albumMates(song),
+                          size: _cover,
+                          lazy: true,
+                        ),
+                        if (current)
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.55),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(
+                              Icons.graphic_eq,
+                              size: 24,
+                              color: Colors.white,
+                            ),
+                          ),
+                      ],
+                    ),
+                  },
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -80,9 +123,9 @@ class SongTile extends StatelessWidget {
                           color: current ? scheme.primary : scheme.onSurface,
                         ),
                       ),
-                      if (song.artist.isNotEmpty)
+                      if (details.isNotEmpty)
                         Text(
-                          song.by,
+                          details,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

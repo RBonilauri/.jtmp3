@@ -41,6 +41,13 @@ abstract class Playback extends ChangeNotifier {
     await playFrom(songs, shuffled ? Random().nextInt(songs.length) : 0);
   }
 
+  /// Passe en aléatoire et lance un morceau de [songs] au hasard.
+  Future<void> shuffleAll(List<Song> songs) async {
+    if (songs.isEmpty) return;
+    await setMode(PlayMode.shuffle);
+    await playAll(songs);
+  }
+
   /// Places dans [queue] des morceaux dans leur ordre d'avant le mode aléatoire.
   List<int> get originalOrder;
 

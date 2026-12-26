@@ -17,6 +17,13 @@ class AlphabetBar extends StatefulWidget {
   final ValueChanged<String> onLetter;
   final Widget child;
 
+  /// Place prise à droite de la liste.
+  static const width = 32.0;
+
+  /// Vrai dans une liste bordée par la barre.
+  static bool around(BuildContext context) =>
+      context.findAncestorWidgetOfExactType<AlphabetBar>() != null;
+
   @override
   State<AlphabetBar> createState() => _AlphabetBarState();
 }
@@ -55,7 +62,7 @@ class _AlphabetBarState extends State<AlphabetBar> {
           right: 0,
           top: 4,
           bottom: 4,
-          width: 32,
+          width: AlphabetBar.width,
           child: LayoutBuilder(
             builder: (context, box) {
               final slot = box.maxHeight / letters.length;

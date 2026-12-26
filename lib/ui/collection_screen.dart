@@ -221,6 +221,7 @@ class _GroupScreenState extends State<GroupScreen> {
                     ],
               ),
           ],
+          showAlbum: now == null || now.kind != GroupKind.album || now.unknown,
           songs: now?.songs ?? const [],
           guests: now?.guestSongs ?? const [],
           cover:
@@ -511,10 +512,14 @@ class _SongPage extends StatefulWidget {
     this.cover,
     this.onMove,
     this.onRemove,
+    this.showAlbum = true,
   });
 
   final String title;
   final String subtitle;
+
+  /// Inutile dans la page d'un album.
+  final bool showAlbum;
   final List<Song> songs;
 
   /// Morceaux où l'artiste est invité, après les siens.
@@ -687,6 +692,7 @@ class _SongPageState extends State<_SongPage> {
       song: song,
       current: playback.current?.id == song.id,
       trailing: trailing,
+      showAlbum: widget.showAlbum,
       checked: _selection.active ? _selection.contains(song) : null,
       onTap:
           () =>
@@ -764,13 +770,7 @@ class _SongPageState extends State<_SongPage> {
                   label: const Text('Lire'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () async {
-                    await playback.setMode(PlayMode.shuffle);
-                    await playback.playFrom(
-                      _played,
-                      Random().nextInt(_played.length),
-                    );
-                  },
+                  onPressed: () => playback.shuffleAll(_played),
                   icon: const Icon(Icons.shuffle),
                   label: const Text('Aléatoire'),
                 ),

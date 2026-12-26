@@ -30,6 +30,7 @@ import 'package:jtmp3/data/update_controller.dart';
 import 'package:jtmp3/data/visualizer_setting.dart';
 import 'package:jtmp3/ui/app.dart';
 import 'package:jtmp3/ui/artist_stats.dart';
+import 'package:jtmp3/ui/cover.dart';
 import 'package:jtmp3/ui/group_tile.dart';
 import 'package:jtmp3/ui/services.dart';
 import 'package:jtmp3/ui/song_tile.dart';
@@ -1461,6 +1462,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(playback.queue, hasLength(30));
     expect(playback.queue.every((q) => q.song.artist == 'Nora Velin'), isTrue);
+  });
+
+  testWidgets('le bouton aléatoire passe en aléatoire et lance la liste', (
+    tester,
+  ) async {
+    final playback = await pump(tester);
+    expect(playback.mode, isNot(PlayMode.shuffle));
+    await tester.enterText(find.byType(TextField), 'nora');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Lecture aléatoire'));
+    await tester.pumpAndSettle();
+    expect(playback.mode, PlayMode.shuffle);
+    expect(playback.queue, hasLength(30));
+    expect(playback.current!.artist, 'Nora Velin');
+  });
+
+  testWidgets("une ligne montre l'album, sauf dans sa page, et garde la "
+      'durée au bord', (tester) async {
+    await pump(tester);
+    final tile = find.byType(SongTile).first;
+    double gap() =>
+        tester.getSize(find.byType(Scaffold).first).width -
+        tester
+            .getTopRight(
+              find.descendant(of: tile, matching: find.byType(Text)).last,
+            )
+            .dx;
+    expect(find.descendant(of: tile, matching: find.byType(Cover)), findsOne);
+    expect(find.text('Les Quais - Rive gauche'), findsWidgets);
+    // Triés par titre : la barre A-Z garde sa place.
+    expect(gap(), 36);
+    await sortBy(tester, "Date d'ajout");
+    expect(gap(), 16);
+
+    await tester.tap(find.text('Albums'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rive gauche'));
+    await tester.pumpAndSettle();
+    expect(find.text('Les Quais - Rive gauche'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(SongTile),
+        matching: find.text('Les Quais'),
+      ),
+      findsWidgets,
+    );
   });
 
   testWidgets('annuler le tri ne change rien', (tester) async {

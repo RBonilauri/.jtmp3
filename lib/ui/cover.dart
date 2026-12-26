@@ -15,6 +15,7 @@ class Cover extends StatefulWidget {
     this.size,
     this.large = false,
     this.radius = 8,
+    this.lazy = false,
   });
 
   final Song? song;
@@ -27,6 +28,10 @@ class Cover extends StatefulWidget {
   final double? size;
   final bool large;
   final double radius;
+
+  /// Attend un instant avant de lire les MP3 : les lignes qui ne font que
+  /// passer pendant un défilement rapide ne demandent rien.
+  final bool lazy;
 
   @override
   State<Cover> createState() => _CoverState();
@@ -68,6 +73,10 @@ class _CoverState extends State<Cover> {
 
   Future<String?> _first(List<Song> songs) async {
     for (final song in songs) {
+      if (widget.lazy && !_covers.isReady(song)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        if (!mounted) return null;
+      }
       final path = await _covers.path(song, large: widget.large);
       if (path != null) return path;
     }
@@ -87,6 +96,13 @@ class _CoverState extends State<Cover> {
           return Image.file(
             File(path),
             fit: BoxFit.cover,
+            // Une image choisie est grande : ne pas la garder entière en
+            // mémoire pour une miniature.
+            cacheWidth: switch (widget.size) {
+              null => null,
+              final size =>
+                (size * MediaQuery.devicePixelRatioOf(context)).round(),
+            },
             gaplessPlayback: true,
             // Garde la note visible le temps de décoder l'image.
             frameBuilder:
