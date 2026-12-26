@@ -2,9 +2,11 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/song.dart';
 import '../core/song_group.dart';
 import '../core/stats.dart';
 import '../data/stats.dart';
+import 'cover.dart';
 import 'services.dart';
 import 'stats_parts.dart';
 import 'stats_screen.dart';
@@ -48,6 +50,45 @@ class _ArtistPlaysState extends State<_ArtistPlays> {
       return plays.isEmpty && asGuest.isEmpty
           ? const SizedBox.shrink()
           : widget.builder(_stats, plays, asGuest);
+    },
+  );
+}
+
+/// Image de l'artiste : la pochette de son album le plus écouté.
+class ArtistCover extends StatefulWidget {
+  const ArtistCover({super.key, required this.artist, required this.albums});
+
+  final SongGroup artist;
+  final List<SongGroup> albums;
+
+  @override
+  State<ArtistCover> createState() => _ArtistCoverState();
+}
+
+class _ArtistCoverState extends State<ArtistCover> {
+  late final _stats = Services.of(context).stats;
+
+  @override
+  void initState() {
+    super.initState();
+    _stats.load();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _stats,
+    builder: (context, _) {
+      // Attendre les écoutes, pour ne pas montrer d'abord un autre album.
+      final songs =
+          _stats.ready
+              ? coverSongs(widget.artist, widget.albums, _stats.plays)
+              : const <Song>[];
+      return Cover(
+        song: songs.firstOrNull,
+        others: [...songs.skip(1)],
+        size: 96,
+        radius: 14,
+      );
     },
   );
 }

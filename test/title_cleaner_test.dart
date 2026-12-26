@@ -127,7 +127,12 @@ void main() {
   check('KANYE WEST - Wolves', 'Wolves', 'Kanye West', artist: 'Kanye West');
   check('Wolves - Kanye West', 'Wolves', 'Kanye West', artist: 'Kanye West');
   check('Wolves - Live', 'Wolves (Live)', 'Kanye West', artist: 'Kanye West');
-  check('Nas - Titre', 'Titre', 'Nas & Lauryn Hill', artist: 'Nas & Lauryn Hill');
+  check(
+    'Nas - Titre',
+    'Titre',
+    'Nas & Lauryn Hill',
+    artist: 'Nas & Lauryn Hill',
+  );
   check('Zoé - Titre', 'Titre', 'Nas; Zoé', artist: 'Nas; Zoé');
   check('Nas & Ali - Titre', 'Nas & Ali - Titre', 'Nas', artist: 'Nas');
   check('Nas feat. Ali - Titre', 'Titre (feat. Ali)', 'Nas', artist: 'Nas');

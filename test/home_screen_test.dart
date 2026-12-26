@@ -29,6 +29,7 @@ import 'package:jtmp3/data/trash.dart';
 import 'package:jtmp3/data/update_controller.dart';
 import 'package:jtmp3/data/visualizer_setting.dart';
 import 'package:jtmp3/ui/app.dart';
+import 'package:jtmp3/ui/artist_stats.dart';
 import 'package:jtmp3/ui/group_tile.dart';
 import 'package:jtmp3/ui/services.dart';
 import 'package:jtmp3/ui/song_tile.dart';
@@ -168,6 +169,10 @@ class FakePlayback extends Playback {
 
 /// Pochette d'essai pour un morceau sur deux, si COVER indique une image.
 class FakeCovers extends CoverStore {
+  FakeCovers([this.paths]);
+
+  /// Image par morceau.
+  final Map<String, String>? paths;
   final chosen = <String>{};
   @override
   void choose(Iterable<Song> songs, String? path) {
@@ -181,7 +186,11 @@ class FakeCovers extends CoverStore {
   bool hasChosen(Song song) => chosen.contains(song.id);
   @override
   Future<String?> path(Song song, {required bool large}) async =>
-      song.artist == 'Nora Velin' ? Platform.environment['COVER'] : null;
+      paths != null
+          ? paths![song.id]
+          : song.artist == 'Nora Velin'
+          ? Platform.environment['COVER']
+          : null;
 }
 
 const _words = [
@@ -213,6 +222,7 @@ Future<FakePlayback> pump(
   FakeUpdates? updates,
   FakeNatif? natif,
   FakeSound? sound,
+  FakeCovers? covers,
   Brightness brightness = Brightness.dark,
   double textScale = 1,
   List<Listen> listens = const [],
@@ -247,7 +257,7 @@ Future<FakePlayback> pump(
             FakeNatif(),
           ),
           playback: playback,
-          covers: FakeCovers(),
+          covers: covers ?? FakeCovers(),
           trash: Trash(phone, phone, library, playback),
           widget: HomeWidget(natif ?? FakeNatif(), playback, FakeCovers()),
           listening: Listening(prefs, playback, library),
@@ -640,6 +650,47 @@ void main() {
     expect(find.text('de tes artistes'), findsOneWidget);
     expect(find.textContaining('Première écoute le'), findsOneWidget);
     expect(find.text('Tes plus écoutés'), findsOneWidget);
+  });
+
+  testWidgets("image d'un artiste : son album le plus écouté", (tester) async {
+    Song song(String id, String title, String album) => Song(
+      id: id,
+      title: title,
+      artist: 'Ali',
+      album: album,
+      albumId: album,
+      uri: id,
+      fileName: '$id.mp3',
+      addedAt: DateTime(2026),
+      duration: const Duration(minutes: 3),
+    );
+    final all = [
+      song('1', 'Aube', ''),
+      song('2', 'Bitume', 'Phares'),
+      song('3', 'Cascade', 'Rive gauche'),
+      song('4', 'Dérive', 'Rive gauche'),
+    ];
+    // « Aube » vient en premier mais n'a pas d'image, « Cascade » non plus.
+    await pump(
+      tester,
+      source: FakePhone(all),
+      covers: FakeCovers({'2': '/phares.png', '4': '/rive.png'}),
+      listens: [
+        for (final (i, s) in [all[1], all[2], all[3]].indexed)
+          Listen.of(s, DateTime(2026, 12, 24, 10 + i), s.duration),
+      ],
+    );
+    await tester.tap(find.text('Artistes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(GroupTile, 'Ali'));
+    await tester.pumpAndSettle();
+    final image = tester.widget<Image>(
+      find.descendant(
+        of: find.byType(ArtistCover),
+        matching: find.byType(Image),
+      ),
+    );
+    expect((image.image as FileImage).file.path, '/rive.png');
   });
 
   testWidgets('stats vides', (tester) async {

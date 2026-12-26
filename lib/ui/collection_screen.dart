@@ -223,6 +223,13 @@ class _GroupScreenState extends State<GroupScreen> {
           ],
           songs: now?.songs ?? const [],
           guests: now?.guestSongs ?? const [],
+          cover:
+              now == null || now.kind != GroupKind.artist || now.unknown
+                  ? null
+                  : ArtistCover(
+                    artist: now,
+                    albums: library.allOf(GroupKind.album),
+                  ),
           above:
               subs.isNotEmpty
                   ? _SubStyles(
@@ -501,6 +508,7 @@ class _SongPage extends StatefulWidget {
     this.actions = const [],
     this.empty,
     this.above,
+    this.cover,
     this.onMove,
     this.onRemove,
   });
@@ -516,6 +524,9 @@ class _SongPage extends StatefulWidget {
 
   /// Entre l'en-tête et les morceaux.
   final Widget? above;
+
+  /// Remplace la pochette du premier morceau.
+  final Widget? cover;
   final void Function(int from, int to)? onMove;
   final void Function(Song song)? onRemove;
 
@@ -682,10 +693,7 @@ class _SongPageState extends State<_SongPage> {
               _selection.active
                   ? _selection.toggle(song)
                   : _mixed
-                  ? playback.playFrom(
-                    _all,
-                    before + i,
-                  )
+                  ? playback.playFrom(_all, before + i)
                   : playback.playFrom(songs, i),
       onLongPress:
           () =>
@@ -705,7 +713,8 @@ class _SongPageState extends State<_SongPage> {
         children: [
           Row(
             children: [
-              Cover(song: _played.firstOrNull, size: 96, radius: 14),
+              widget.cover ??
+                  Cover(song: _played.firstOrNull, size: 96, radius: 14),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(

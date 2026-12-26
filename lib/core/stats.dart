@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'song.dart';
+import 'song_group.dart';
 
 const months = [
   'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', //
@@ -102,6 +103,36 @@ class Period {
     PeriodKind.year => '${start.year}',
     PeriodKind.all => 'Depuis le début',
   };
+}
+
+/// Morceaux où chercher l'image d'un artiste : son album le plus écouté
+/// d'abord, puis ses autres albums, puis ses morceaux sans album.
+List<Song> coverSongs(
+  SongGroup artist,
+  List<SongGroup> albums,
+  Iterable<Play> plays,
+) {
+  final own = {for (final s in artist.songs) s.id};
+  final times = <String, Duration>{};
+  for (final p in plays) {
+    if (!own.contains(p.song.id)) continue;
+    times[p.song.id] = (times[p.song.id] ?? Duration.zero) + p.listened;
+  }
+  Duration timeOf(SongGroup album) => album.songs.fold(
+    Duration.zero,
+    (sum, s) => sum + (times[s.id] ?? Duration.zero),
+  );
+  // À égalité, l'ordre de la page est gardé.
+  final sorted = [...albumsWith(artist, albums).indexed]..sort((a, b) {
+    final byTime = timeOf(b.$2).compareTo(timeOf(a.$2));
+    return byTime != 0 ? byTime : a.$1 - b.$1;
+  });
+  final seen = <String>{};
+  return [
+    for (final (_, album) in sorted) ...album.songs,
+    ...artist.songs,
+    if (artist.songs.isEmpty) ...artist.guestSongs,
+  ].where((s) => seen.add(s.id)).toList();
 }
 
 Duration totalOf(Iterable<Play> plays) =>

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/song.dart';
@@ -10,12 +11,17 @@ class Cover extends StatefulWidget {
   const Cover({
     super.key,
     required this.song,
+    this.others = const [],
     this.size,
     this.large = false,
     this.radius = 8,
   });
 
   final Song? song;
+
+  /// Essayés dans l'ordre si [song] n'a pas de pochette.
+  final List<Song> others;
+  List<Song> get _songs => [if (song case final song?) song, ...others];
 
   /// Côté ; `null` pour remplir la place donnée par le parent.
   final double? size;
@@ -49,15 +55,23 @@ class _CoverState extends State<Cover> {
   @override
   void didUpdateWidget(Cover old) {
     super.didUpdateWidget(old);
-    if (old.song?.id != widget.song?.id ||
-        old.song?.modified != widget.song?.modified) {
+    if (!listEquals(_versions(old), _versions(widget))) {
       _load();
     }
   }
 
-  void _load() {
-    final song = widget.song;
-    _path = song == null ? null : _covers.path(song, large: widget.large);
+  static List<(String, int)> _versions(Cover cover) => [
+    for (final s in cover._songs) (s.id, s.modified),
+  ];
+
+  void _load() => _path = _first(widget._songs);
+
+  Future<String?> _first(List<Song> songs) async {
+    for (final song in songs) {
+      final path = await _covers.path(song, large: widget.large);
+      if (path != null) return path;
+    }
+    return null;
   }
 
   @override
