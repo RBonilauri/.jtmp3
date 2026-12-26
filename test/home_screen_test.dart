@@ -1354,6 +1354,8 @@ void main() {
   });
 
   testWidgets('visualizer depuis le menu de lecture', (tester) async {
+    // Chargé hors du temps simulé, sinon il n'arrive jamais.
+    await tester.runAsync(() => VisualArt.load(VisualScene.fleur));
     final playback = await pump(tester, sound: FakeSound());
     await playback.playFrom(songs, 0);
     await tester.pumpAndSettle();
