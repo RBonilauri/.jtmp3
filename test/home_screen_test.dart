@@ -693,7 +693,8 @@ void main() {
         matching: find.byType(Image),
       ),
     );
-    expect((image.image as FileImage).file.path, '/rive.png');
+    final file = (image.image as ResizeImage).imageProvider as FileImage;
+    expect(file.file.path, '/rive.png');
   });
 
   testWidgets('stats vides', (tester) async {
@@ -833,7 +834,7 @@ void main() {
     await tester.tap(find.text('Enregistrer'));
     await tester.pumpAndSettle();
     expect(find.text('3 morceaux modifiés.'), findsOneWidget);
-    expect(find.text('Nora Vélin'), findsNWidgets(3));
+    expect(find.textContaining('Nora Vélin'), findsNWidgets(3));
     Song seen(String title) => phone.seen.firstWhere((s) => s.title == title);
     expect(seen('Aube').genre, 'Rap; Pop');
     // Les albums différents n'ont pas été touchés.
@@ -844,7 +845,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(seen('Aube').artist, 'Les Quais');
     expect(seen('Aube').genre, '');
-    expect(find.text('Nora Vélin'), findsNothing);
+    expect(find.textContaining('Nora Vélin'), findsNothing);
   });
 
   testWidgets("modifier l'album change tous ses morceaux", (tester) async {
@@ -1521,7 +1522,7 @@ void main() {
     expect(find.text('Aube'), findsOneWidget);
     await sortBy(tester, 'Artiste');
     expect(find.text('Aube'), findsNothing);
-    expect(find.text('Atlas Mineur'), findsWidgets);
+    expect(find.textContaining('Atlas Mineur'), findsWidgets);
     // Les lettres suivent les artistes.
     expect(find.byKey(const Key('alphabet-bar')), findsOneWidget);
   });
