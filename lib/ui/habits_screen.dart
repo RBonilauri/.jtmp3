@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../core/song.dart';
 import '../core/stats.dart';
 import '../data/stats.dart';
+import 'curiosities.dart';
 import 'services.dart';
 import 'stats_parts.dart';
 
@@ -25,7 +25,7 @@ class HabitsScreen extends StatelessWidget {
         _Numbers(stats: stats, recent: recent, since: since),
         const SizedBox(height: 16),
         _Shares(stats: stats),
-        _Curiosities(stats: stats),
+        Curiosities(stats: stats),
       ];
     },
   );
@@ -281,91 +281,6 @@ class _Shares extends StatelessWidget {
               ],
             ),
           ),
-      ],
-    );
-  }
-}
-
-class _Curiosities extends StatelessWidget {
-  const _Curiosities({required this.stats});
-
-  final Stats stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final loop = mostLooped(stats.plays);
-    final skip = mostSkipped(stats.skipped);
-    final back = comeback(stats.plays);
-    final owls = rankAll(
-      atNight(stats.plays),
-      (s) => stats.shelvesOf(RankKind.artist, s),
-      byTime: false,
-    );
-    final lines = <(String, String, Song?)>[
-      if (loop != null)
-        (
-          'Le plus écouté en boucle',
-          '${loop.song.title}, ${loop.times} fois de suite '
-              'le ${dateLabel(loop.day)}',
-          loop.song,
-        ),
-      if (skip != null)
-        (
-          'Le plus souvent passé',
-          '${skip.song.title}, coupé ${skip.times} fois avant de compter',
-          skip.song,
-        ),
-      if (back != null)
-        (
-          'Le retour inattendu',
-          '${back.song.title}, réécouté après ${back.days ~/ 30} mois',
-          back.song,
-        ),
-      if (owls.isNotEmpty && owls.first.count >= 3)
-        (
-          'Ton oiseau de nuit',
-          '${owls.first.title}, ${playCount(owls.first.count)} entre minuit '
-              'et 5 h',
-          null,
-        ),
-    ];
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 12),
-        const StatsHeading('Curiosités'),
-        if (lines.isEmpty)
-          Text(
-            'Morceau en boucle, le plus souvent passé, retrouvé après des '
-            'mois : elles apparaîtront au fil de tes écoutes.',
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
-        for (final (i, (title, text, song)) in lines.indexed) ...[
-          if (i > 0) const Divider(height: 1),
-          InkWell(
-            onTap:
-                song == null || !stats.has(song)
-                    ? null
-                    : () => Services.of(context).playback.playFrom([song], 0),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  Text(text, style: TextStyle(color: scheme.onSurfaceVariant)),
-                ],
-              ),
-            ),
-          ),
-        ],
       ],
     );
   }

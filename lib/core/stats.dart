@@ -384,3 +384,208 @@ List<Duration> lastYear(Iterable<Play> plays, DateTime now) {
   }
   return times;
 }
+
+/// Jour où tu as le plus écouté.
+({DateTime day, Duration time})? biggestDay(Iterable<Play> plays) {
+  final days = <DateTime, Duration>{};
+  for (final p in plays) {
+    final day = dayOf(p.start);
+    days[day] = (days[day] ?? Duration.zero) + p.listened;
+  }
+  if (days.isEmpty) return null;
+  final best = days.entries.reduce((a, b) => b.value > a.value ? b : a);
+  return (day: best.key, time: best.value);
+}
+
+bool _follows(Play before, Play next) =>
+    next.start.difference(before.start.add(before.listened)) <
+    const Duration(minutes: 10);
+
+/// Plus longue écoute sans pause de dix minutes, une heure au moins.
+({DateTime start, Duration time, int songs})? longestSession(List<Play> plays) {
+  ({DateTime start, Duration time, int songs})? best;
+  var first = 0;
+  var time = Duration.zero;
+  for (final (i, p) in plays.indexed) {
+    if (i > 0 && !_follows(plays[i - 1], p)) {
+      first = i;
+      time = Duration.zero;
+    }
+    time += p.listened;
+    if (time >= const Duration(hours: 1) &&
+        time > (best?.time ?? Duration.zero)) {
+      best = (start: plays[first].start, time: time, songs: i - first + 1);
+    }
+  }
+  return best;
+}
+
+/// Plus grand nombre de styles dans une journée, quatre au moins.
+({DateTime day, int styles})? mostVariedDay(
+  Iterable<Play> plays,
+  Iterable<Shelf> Function(Song) stylesOf,
+) {
+  final days = <DateTime, Set<String>>{};
+  for (final p in plays) {
+    (days[dayOf(p.start)] ??= {}).addAll(stylesOf(p.song).map((s) => s.id));
+  }
+  if (days.isEmpty) return null;
+  final best = days.entries.reduce(
+    (a, b) => b.value.length > a.value.length ? b : a,
+  );
+  return best.value.length < 4
+      ? null
+      : (day: best.key, styles: best.value.length);
+}
+
+/// Morceau le plus écouté dans la semaine de sa découverte, cinq fois au
+/// moins. La première semaine du journal ne dit pas ce qui est nouveau.
+({Song song, int times})? crush(List<Play> plays) {
+  if (plays.isEmpty) return null;
+  const week = Duration(days: 7);
+  final from = plays.first.start.add(week);
+  final first = <String, DateTime>{};
+  final counts = <String, int>{};
+  ({Song song, int times})? best;
+  for (final p in plays) {
+    final id = p.song.id;
+    final found = first[id] ??= p.start;
+    if (found.isBefore(from) || p.start.difference(found) >= week) continue;
+    final n = counts[id] = (counts[id] ?? 0) + 1;
+    if (n >= 5 && n > (best?.times ?? 0)) best = (song: p.song, times: n);
+  }
+  return best;
+}
+
+/// Morceau écouté le plus de jours différents, cinq au moins.
+({Song song, int days})? mostFaithful(Iterable<Play> plays) {
+  final days = <String, Set<DateTime>>{};
+  ({Song song, int days})? best;
+  for (final p in plays) {
+    final n = ((days[p.song.id] ??= {})..add(dayOf(p.start))).length;
+    if (n >= 5 && n > (best?.days ?? 0)) best = (song: p.song, days: n);
+  }
+  return best;
+}
+
+/// Morceau aimé (cinq écoutes) que tu n'as plus lancé depuis deux mois.
+({Song song, int times, int days})? forgotten(
+  Iterable<Play> plays,
+  DateTime now,
+) {
+  final counts = <String, int>{};
+  final last = <String, Play>{};
+  for (final p in plays) {
+    counts[p.song.id] = (counts[p.song.id] ?? 0) + 1;
+    last[p.song.id] = p;
+  }
+  ({Song song, int times, int days})? best;
+  for (final p in last.values) {
+    final n = counts[p.song.id]!;
+    final days = now.difference(p.start).inDays;
+    if (n >= 5 && days >= 60 && n > (best?.times ?? 0)) {
+      best = (song: p.song, times: n, days: days);
+    }
+  }
+  return best;
+}
+
+/// Deux morceaux qui se suivent le plus souvent, trois fois au moins.
+({Song first, Song second, int times})? inseparable(List<Play> plays) {
+  final counts = <(String, String), int>{};
+  ({Song first, Song second, int times})? best;
+  for (var i = 1; i < plays.length; i++) {
+    final (a, b) = (plays[i - 1], plays[i]);
+    if (a.song.id == b.song.id || !_follows(a, b)) continue;
+    final key = (a.song.id, b.song.id);
+    final n = counts[key] = (counts[key] ?? 0) + 1;
+    if (n >= 3 && n > (best?.times ?? 0)) {
+      best = (first: a.song, second: b.song, times: n);
+    }
+  }
+  return best;
+}
+
+/// Plus long morceau écouté presque en entier, sept minutes au moins.
+Song? longestHeard(Iterable<Play> plays) {
+  Song? best;
+  for (final p in plays) {
+    final song = p.song;
+    if (song.duration >= const Duration(minutes: 7) &&
+        p.listened * 100 >= song.duration * 95 &&
+        song.duration > (best?.duration ?? Duration.zero)) {
+      best = song;
+    }
+  }
+  return best;
+}
+
+/// Morceau le plus ancien, d'après l'année du fichier.
+Song? oldestHeard(Iterable<Play> plays) {
+  Song? best;
+  for (final p in plays) {
+    final year = p.song.year;
+    if (year > 0 && (best == null || year < best.year)) best = p.song;
+  }
+  return best;
+}
+
+/// Décennie la plus écoutée, et sa part parmi les morceaux datés.
+({int decade, int percent})? favoriteDecade(Iterable<Play> plays) {
+  final times = <int, int>{};
+  for (final p in plays) {
+    if (p.song.year <= 0) continue;
+    final decade = p.song.year ~/ 10 * 10;
+    times[decade] = (times[decade] ?? 0) + p.listened.inSeconds;
+  }
+  final total = times.values.fold(0, (a, b) => a + b);
+  // Tout dans la même décennie n'apprend rien.
+  if (times.length < 2 || total == 0) return null;
+  final best = times.entries.reduce((a, b) => b.value > a.value ? b : a);
+  return (decade: best.key, percent: (best.value * 100 / total).round());
+}
+
+/// Écoutes du matin, de 5 h à 9 h.
+Iterable<Play> atDawn(Iterable<Play> plays) =>
+    plays.where((p) => p.start.hour >= 5 && p.start.hour < 9);
+
+/// Artiste réservé au week-end : cinq écoutes, dont les trois quarts le samedi
+/// ou le dimanche.
+Ranked? weekendArtist(
+  Iterable<Play> plays,
+  Iterable<Shelf> Function(Song) artistsOf,
+) {
+  final all = {
+    for (final r in rankAll(plays, artistsOf, byTime: false)) r.id: r.count,
+  };
+  return rankAll(
+    plays.where((p) => p.start.weekday > 5),
+    artistsOf,
+    byTime: false,
+  ).where((r) => r.count >= 5 && r.count * 4 >= all[r.id]! * 3).firstOrNull;
+}
+
+/// Artiste dont tu n'écoutes qu'un morceau alors que tu en as au moins trois
+/// ([owned] : nombre de morceaux par artiste).
+({Ranked artist, int owned})? oneSongArtist(
+  Iterable<Play> plays,
+  Iterable<Shelf> Function(Song) artistsOf,
+  Map<String, int> owned,
+) {
+  final songs = <String, Set<String>>{};
+  for (final p in plays) {
+    for (final a in artistsOf(p.song)) {
+      (songs[a.id] ??= {}).add(p.song.id);
+    }
+  }
+  final found =
+      rankAll(plays, artistsOf, byTime: false)
+          .where(
+            (r) =>
+                r.count >= 5 &&
+                songs[r.id]!.length == 1 &&
+                (owned[r.id] ?? 0) >= 3,
+          )
+          .firstOrNull;
+  return found == null ? null : (artist: found, owned: owned[found.id]!);
+}

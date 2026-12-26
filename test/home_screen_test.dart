@@ -626,7 +626,9 @@ void main() {
       await see("Mes habitudes d'écoute");
       await tapOn("Mes habitudes d'écoute");
       expect(find.textContaining('Surtout '), findsOneWidget);
+      await see('Ta plus longue séance');
       await see('Le plus écouté en boucle');
+      await see('Ton oiseau de nuit');
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
       await see('Rétro : novembre 2026');

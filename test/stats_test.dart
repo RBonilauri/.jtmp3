@@ -121,6 +121,88 @@ void main() {
     expect(mostSkipped([play(c, day, 5), play(c, day, 5)])?.times, 2);
   });
 
+  test('curiosités : journées et séances', () {
+    final day = DateTime(2026, 12, 20, 14);
+    final plays = [
+      play(a, day),
+      // Une séance de 25 morceaux de trois minutes.
+      for (var i = 0; i < 25; i++)
+        play(b, DateTime(2026, 12, 21, 20, i * 3 + (i > 10 ? 5 : 0))),
+      // Après une vraie pause.
+      play(c, DateTime(2026, 12, 21, 23)),
+    ];
+    expect(biggestDay(plays)?.day, DateTime(2026, 12, 21));
+    expect(biggestDay(plays)?.time.inMinutes, 78);
+    final session = longestSession(plays)!;
+    expect((session.songs, session.time.inMinutes), (25, 75));
+    expect(longestSession(plays.take(5).toList()), isNull);
+    Iterable<Shelf> letters(Song s) => [
+      for (final l in s.id.split('')) (id: l, title: l, subtitle: ''),
+    ];
+    expect(mostVariedDay([play(song('rock'), day)], letters)?.styles, 4);
+    expect(mostVariedDay(plays, letters), isNull);
+  });
+
+  test('curiosités : coup de foudre, fidèle, oublié, inséparables', () {
+    final start = DateTime(2026, 9);
+    DateTime at(int day, [int minute = 0]) =>
+        DateTime(2026, 9, 1 + day, 12, minute);
+    final plays = [
+      // Écouté dès le début : peut-être connu depuis longtemps.
+      for (var i = 0; i < 6; i++) play(a, start.add(Duration(hours: i))),
+      for (var i = 0; i < 5; i++) ...[
+        play(b, at(20 + i)),
+        play(c, at(20 + i, 3)),
+      ],
+    ];
+    expect(crush(plays)?.song.id, 'b');
+    expect(crush(plays.take(10).toList()), isNull);
+    expect(mostFaithful(plays)?.days, 5);
+    final pair = inseparable(plays)!;
+    expect((pair.first.id, pair.second.id, pair.times), ('b', 'c', 5));
+    expect(forgotten(plays, DateTime(2026, 9, 28)), isNull);
+    final lost = forgotten(plays, DateTime(2026, 12, 25))!;
+    expect((lost.song.id, lost.times), ('a', 6));
+  });
+
+  test('curiosités : années, durée, artistes', () {
+    Song dated(String id, int year, {int seconds = 180}) => Song(
+      id: id,
+      title: id,
+      artist: 'Nora',
+      year: year,
+      uri: id,
+      addedAt: DateTime(2026),
+      duration: Duration(seconds: seconds),
+    );
+    final day = DateTime(2026, 12, 25, 7);
+    final old = dated('vieux', 1979);
+    final long = dated('long', 1994, seconds: 600);
+    final plays = [
+      play(old, day),
+      play(long, day, 590),
+      play(dated('sans date', 0), day),
+    ];
+    expect(oldestHeard(plays)?.id, 'vieux');
+    expect(longestHeard(plays)?.id, 'long');
+    expect(longestHeard([play(long, day, 300)]), isNull);
+    expect(favoriteDecade(plays), (decade: 1990, percent: 77));
+    expect(favoriteDecade([play(old, day)]), isNull);
+    expect(atDawn(plays).length, 3);
+
+    Iterable<Shelf> artists(Song s) => [
+      (id: s.artist, title: s.artist, subtitle: ''),
+    ];
+    final weekend = [
+      for (var i = 0; i < 5; i++) play(a, DateTime(2026, 12, 26, 10 + i)),
+      play(a, day),
+      for (var i = 0; i < 9; i++) play(b, DateTime(2026, 12, 23, i)),
+    ];
+    expect(weekendArtist(weekend, artists)?.title, 'Nora');
+    final single = oneSongArtist(weekend, artists, {'Nora': 4, 'Quais': 2})!;
+    expect((single.artist.title, single.owned), ('Nora', 4));
+  });
+
   test('courbe des 12 derniers mois', () {
     final year = lastYear([
       play(a, DateTime(2026, 12, 3)),
