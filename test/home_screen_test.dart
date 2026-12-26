@@ -29,6 +29,7 @@ import 'package:jtmp3/data/trash.dart';
 import 'package:jtmp3/data/update_controller.dart';
 import 'package:jtmp3/data/visualizer_setting.dart';
 import 'package:jtmp3/ui/app.dart';
+import 'package:jtmp3/ui/group_tile.dart';
 import 'package:jtmp3/ui/services.dart';
 import 'package:jtmp3/ui/song_tile.dart';
 import 'package:jtmp3/ui/sound_sheet.dart';
@@ -1043,6 +1044,64 @@ void main() {
     expect(find.text('Punk (1)'), findsNothing);
     await tapOn(find.byTooltip('Retour'));
     expect(find.text('Punk'), findsOneWidget);
+  });
+
+  testWidgets('lire un artiste avec ou sans ses featurings', (tester) async {
+    Song song(String id, String title, String artist) => Song(
+      id: id,
+      title: title,
+      artist: artist,
+      uri: id,
+      fileName: '$id.mp3',
+      addedAt: DateTime(2026),
+      duration: const Duration(minutes: 3),
+    );
+    final phone = FakePhone([
+      song('1', 'Aube', 'Ali'),
+      song('2', 'Bitume', 'Ali'),
+      song('3', 'Cascade (feat. Ali)', 'Nora Velin'),
+      song('4', 'Dérive (feat. Ali)', 'Nora Velin'),
+    ]);
+    final playback = await pump(tester, source: phone);
+    Future<void> tapOn(Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    String queue() => [for (final q in playback.queue) q.song.id].join();
+    Finder tile(String title) =>
+        find.descendant(of: find.byType(SongTile), matching: find.text(title));
+    final chip = find.widgetWithText(FilterChip, 'Featurings');
+
+    await tapOn(find.text('Artistes'));
+    await tapOn(find.text('2 titres · 2 featurings'));
+    // Par défaut, tout s'enchaîne.
+    expect(tester.widget<FilterChip>(chip).selected, isTrue);
+    await tapOn(find.text('Lire'));
+    expect((queue(), playback.index), ('1234', 0));
+    await tapOn(tile('Dérive (feat. Ali)'));
+    expect((queue(), playback.index), ('1234', 3));
+    await tapOn(tile('Bitume'));
+    expect((queue(), playback.index), ('1234', 1));
+    await tapOn(find.text('Aléatoire'));
+    expect(queue(), hasLength(4));
+    await shot(tester, 'featurings');
+
+    await tapOn(chip);
+    expect(tester.widget<FilterChip>(chip).selected, isFalse);
+    await tapOn(find.text('Lire'));
+    expect(queue(), '12');
+    await tapOn(tile('Dérive (feat. Ali)'));
+    expect((queue(), playback.index), ('34', 1));
+
+    // Retenu à la prochaine ouverture, et caché sans featuring.
+    final prefs = await SharedPreferences.getInstance();
+    expect(LibraryController(phone, prefs).withGuests, isFalse);
+    await tapOn(find.byTooltip('Retour'));
+    await tapOn(find.widgetWithText(GroupTile, 'Nora Velin'));
+    expect(chip, findsNothing);
   });
 
   testWidgets('style ajouté sans perdre ceux des autres', (tester) async {

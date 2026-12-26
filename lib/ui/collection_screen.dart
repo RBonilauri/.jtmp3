@@ -530,8 +530,13 @@ class _SongPageState extends State<_SongPage> {
   List<Song> get guests => widget.guests;
   List<Song> get _all => [...songs, ...guests];
 
-  /// Lus par « Lire » : ses morceaux, ou ses featurings s'il n'a que ça.
-  List<Song> get _played => songs.isEmpty ? guests : songs;
+  /// Le choix n'a de sens qu'avec des morceaux des deux sortes.
+  bool get _canMix => songs.isNotEmpty && guests.isNotEmpty;
+  bool get _mixed => _canMix && Services.of(context).library.withGuests;
+
+  /// Lus par « Lire » : ses morceaux, puis ses featurings si on les veut ou
+  /// s'il n'a que ça.
+  List<Song> get _played => songs.isEmpty || _mixed ? _all : songs;
 
   @override
   void dispose() {
@@ -665,6 +670,8 @@ class _SongPageState extends State<_SongPage> {
   ) {
     final playback = Services.of(context).playback;
     final song = songs[i];
+    // Les featurings viennent après ses propres morceaux.
+    final before = identical(songs, guests) ? this.songs.length : 0;
     return SongTile(
       song: song,
       current: playback.current?.id == song.id,
@@ -674,6 +681,11 @@ class _SongPageState extends State<_SongPage> {
           () =>
               _selection.active
                   ? _selection.toggle(song)
+                  : _mixed
+                  ? playback.playFrom(
+                    _all,
+                    before + i,
+                  )
                   : playback.playFrom(songs, i),
       onLongPress:
           () =>
@@ -753,6 +765,21 @@ class _SongPageState extends State<_SongPage> {
                   icon: const Icon(Icons.shuffle),
                   label: const Text('Aléatoire'),
                 ),
+                if (_canMix)
+                  FilterChip(
+                    label: const Text('Featurings'),
+                    tooltip: 'Lire aussi ses featurings',
+                    selected: _mixed,
+                    onSelected:
+                        (on) => Services.of(context).library.withGuests = on,
+                    shape: const StadiumBorder(),
+                    checkmarkColor: scheme.onSecondary,
+                    selectedColor: scheme.secondary,
+                    labelStyle: TextStyle(
+                      color: _mixed ? scheme.onSecondary : scheme.onSurface,
+                    ),
+                    side: BorderSide(color: scheme.outlineVariant),
+                  ),
               ],
             ),
           ],

@@ -21,7 +21,7 @@ App Android (Flutter) qui lit les MP3 du dossier Music du téléphone : morceaux
 
 ## Artistes et styles
 
-Un champ de fichier peut contenir plusieurs noms séparés par un point-virgule : « Rap; Funk », « Kavinsky; Lovefoxxx » pour un duo. Les invités restent dans le titre, « (feat. ...) » (`lib/core/artists.dart`). Les sous-styles sont rattachés à leur grand style d'après leur nom (`StyleTree` dans `lib/core/genres.dart`), sauf choix fait dans l'app.
+Un champ de fichier peut contenir plusieurs noms séparés par un point-virgule : « Rap; Funk », « Kavinsky; Lovefoxxx » pour un duo. Les invités restent dans le titre, « (feat. ...) » (`lib/core/artists.dart`). Les sous-styles sont rattachés à leur grand style d'après leur nom (`StyleTree` dans `lib/core/genres.dart`), sauf choix fait dans l'app. Sur la page d'un artiste, « Lire », « Aléatoire » et un appui sur un morceau incluent ses featurings, sauf si le bouton « Featurings » est éteint (`withGuests`, un seul choix pour tous les artistes).
 
 ## Grand nettoyage
 

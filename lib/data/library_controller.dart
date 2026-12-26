@@ -33,6 +33,7 @@ class LibraryController extends ChangeNotifier {
       kind == null ? 'sort' : 'sort.${kind.name}';
   static const _manualKey = 'sort.manual';
   static const _stylesKey = 'styles.parents';
+  static const _guestsKey = 'play.guests';
 
   /// Tris proposés pour les morceaux (`null`) ou pour un type de groupe.
   static List<SortMode> sortsFor(GroupKind? kind) => switch (kind) {
@@ -87,6 +88,13 @@ class LibraryController extends ChangeNotifier {
     _prefs.setString(_stylesKey, jsonEncode(_styles.chosen)).ignore();
     _genres = genresOf(_all, _styles);
     _resort();
+    notifyListeners();
+  }
+
+  /// Lire aussi les featurings d'un artiste, pour tous les artistes.
+  bool get withGuests => _prefs.getBool(_guestsKey) ?? true;
+  set withGuests(bool value) {
+    _prefs.setBool(_guestsKey, value).ignore();
     notifyListeners();
   }
 
